@@ -40,7 +40,8 @@ Abstractions and infrastructure MUST be added only for demonstrated needs.
 ## Engineering Constraints
 
 The initial supported database validation target is PostgreSQL. Compatibility
-with other databases or Strapi versions MUST be documented before it is claimed.
+with other databases or Strapi versions MUST be validated and documented before
+it is claimed.
 The plugin MUST remain deployable as a Strapi plugin; separate microservices are
 out of scope unless the Owner approves a demonstrated need and its operational
 costs.
@@ -51,9 +52,10 @@ Development follows the Spec Kit sequence: SPECIFY → CLARIFY → PLAN → TASK
 IMPLEMENT → VALIDATE. Each applicable stage requires independent Architect
 Review and Owner approval before the next stage begins. Codex may run isolated
 unit tests and permitted static checks only. The Owner runs integration,
-end-to-end, and runtime checks after static approval, using the project's
-required guarded commands. Validation evidence MUST identify the exact source
-revision and distinguish executed checks from pending checks.
+non-unit contract and regression, end-to-end, and runtime checks only after
+static approval and passing required unit and source verification for the exact
+revision, using the project's guarded commands. Validation evidence MUST identify
+the exact source revision and distinguish executed checks from pending checks.
 
 ## Governance
 
