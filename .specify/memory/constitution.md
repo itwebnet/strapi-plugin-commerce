@@ -71,4 +71,4 @@ guidance, and PATCH for clarifications and non-semantic refinements. Each
 amendment MUST record its rationale and update the last-amended date. Compliance
 MUST be reviewed at each applicable development stage.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): Set after Owner ratification | **Last Amended**: 2026-12-20
+**Version**: 1.0.0 | **Ratified**: 2026-12-20 | **Last Amended**: 2026-12-20
