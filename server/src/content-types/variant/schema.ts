@@ -1,0 +1,15 @@
+export default {
+  kind: 'collectionType',
+  collectionName: 'commerce_variants',
+  info: { singularName: 'variant', pluralName: 'variants', displayName: 'Variant' },
+  options: { draftAndPublish: true },
+  pluginOptions: { 'content-manager': { visible: true }, 'content-type-builder': { visible: false } },
+  attributes: {
+    product: { type: 'relation', relation: 'manyToOne', target: 'plugin::commerce.product', inversedBy: 'variants', required: true },
+    sku: { type: 'string' },
+    attributes: { type: 'json', default: {} },
+    priceAmount: { type: 'text' },
+    currency: { type: 'string' },
+    stock: { type: 'integer' },
+  },
+};

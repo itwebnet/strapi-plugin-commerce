@@ -1,0 +1,33 @@
+{
+  "name": "strapi-plugin-commerce",
+  "version": "0.1.0",
+  "description": "Universal headless commerce catalog plugin for Strapi 5",
+  "license": "MIT",
+  "author": "itwebnet",
+  "engines": { "node": ">=22 <23" },
+  "strapi": { "kind": "plugin", "name": "commerce", "displayName": "Commerce Catalog", "description": "Universal headless commerce catalog" },
+  "files": ["dist", "README.md", "LICENSE"],
+  "exports": {
+    "./package.json": "./package.json",
+    "./strapi-server": { "types": "./dist/server/src/index.d.ts", "source": "./server/src/index.ts", "import": "./dist/server/index.mjs", "require": "./dist/server/index.js", "default": "./dist/server/index.js" },
+    "./strapi-admin": { "types": "./dist/admin/src/index.d.ts", "source": "./admin/src/index.ts", "import": "./dist/admin/index.mjs", "require": "./dist/admin/index.js", "default": "./dist/admin/index.js" }
+  },
+  "scripts": {
+    "build": "strapi-plugin build",
+    "watch": "strapi-plugin watch",
+    "watch:link": "strapi-plugin watch:link",
+    "verify": "strapi-plugin verify",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "npm run unit:compile && node --test tests/unit/dist/tests/unit/*.test.js",
+    "unit:compile": "tsc -p tests/unit/tsconfig.json",
+    "acceptance:compile": "tsc -p tests/integration/tsconfig.json"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@strapi/sdk-plugin": "6.1.1",
+    "@types/node": "22.15.30",
+    "typescript": "5.9.3"
+  },
+  "peerDependencies": { "@strapi/strapi": "5.67.0" },
+  "peerDependenciesMeta": { "@strapi/strapi": { "optional": true } }
+}

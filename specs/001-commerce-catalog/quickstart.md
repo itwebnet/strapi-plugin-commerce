@@ -1,14 +1,13 @@
 # Quickstart and validation guide: Universal Commerce Catalog
 
-**Stage**: PLAN only. No plugin implementation/package/scripts exist yet.
-Commands below describe later validation of an approved implementation, not
-commands executed or authorized by this PLAN delivery. They must be finalized
-against actual scripts/artifacts during IMPLEMENT and supplied with exact SHA
-guards by Architect. No full implementation code or test suite is included here.
+**Stage**: IMPLEMENT delivered for Architect Review at the source SHA recorded in
+Issue #2. The commands below are Owner-run acceptance checks and were prepared,
+not executed, by Codex. Architect must supply the exact approved implementation
+SHA in the guard before Owner validation.
 
 ## Responsibilities and prerequisites
 
-- Codex later prepares isolated unit tests and non-unit scenarios; it executes
+- Codex prepares isolated unit tests and non-unit scenarios; it executes
   only isolated unit tests and permitted source checks. A test loading Strapi,
   PostgreSQL, HTTP or real admin is non-unit regardless of its suite name.
 - Architect independently reviews the exact remote implementation without tests.
@@ -49,8 +48,8 @@ test -z "$(git status --porcelain)"
 
 ## Later unit/source verification
 
-These narrowly scoped script names are planned interfaces for implementation,
-not existing commands. Inspect actual scripts and lifecycle hooks first. Do not
+These narrowly scoped scripts were prepared for implementation. Inspect actual
+scripts and lifecycle hooks first. Do not
 run an aggregate `test`, `check` or install command that also starts services,
 runs non-unit tests or performs external operations. After the approved dependency
 setup, Codex may run:
@@ -182,10 +181,10 @@ Capture the relevant synthetic state before and after each rejected operation.
 | Failure rollback | Prepared check causes native persistence/postcondition failure in a mutation, including a nested operation whose failure is caught by a trusted outer transaction | Prior valid values/relations retained even if the outer caller commits after catching the guard error; lock retained until outermost end, then released and subsequent operation usable |
 
 Concurrent/rollback checks require a real PostgreSQL host and prepared harness;
-Codex must not execute them. The later IMPLEMENT artifacts must provide the
-actual isolated non-unit commands and native-route payloads for the pinned Strapi
-version; Architect must inspect them and supply guards before Owner execution.
-This guide is the acceptance scenario definition, not an already prepared harness.
+Codex must not execute them. Runnable Owner harnesses and lifecycle payloads are
+prepared under `tests/integration/`; Architect must inspect them and supply exact
+SHA guards before Owner execution. This guide and the prepared harnesses define
+acceptance scenarios, not observed runtime evidence.
 
 ## Evidence and stop
 
