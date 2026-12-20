@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Checklist reviewed against the corrected specification and its explicit provisional assumptions. Strapi 5/PostgreSQL are ratified product constraints, not implementation instructions; API design is deferred to PLAN.
-- CLARIFY must confirm the provisional business rules for prices and currency/quantity semantics, draft/removal lifecycle, and effective public visibility including zero-stock and parent/child relationships. No unresolved decision is represented as Owner-approved.
-- This confirms requirements quality for Architect Review before CLARIFY, not Owner acceptance or implementation/runtime proof.
+- Checklist reviewed against the corrected specification after CLARIFY. Strapi 5/PostgreSQL are ratified product constraints, not implementation instructions; API design is deferred to PLAN.
+- All five CLARIFY decisions are recorded in the specification: one variant price and ISO 4217 currency, integer nonnegative stock, explicit draft/publication/removal rules, effective public visibility including zero-stock and parent/child relationships, and typed category- and level-specific attributes with requiredness and integrity checks.
+- This confirms requirements quality for Architect Review after CLARIFY, not Owner approval to advance or implementation/runtime proof.

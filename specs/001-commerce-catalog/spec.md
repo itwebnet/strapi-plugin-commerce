@@ -16,7 +16,7 @@
 - Q: Какие значения остатка должен принимать вариант товара? → A: Только целые неотрицательные количества; весовые и мерные товары вне первой версии.
 - Q: Как должны работать черновики, публикация и удаление категорий, товаров и вариантов? → A: Новые записи приватны; публикация явная после проверки; снятие с публикации скрывает запись; удаление, нарушающее связи или целостность данных, отклоняется.
 - Q: Когда категория, товар и вариант должны быть видны в публичном каталоге, включая вариант с нулевым остатком? → A: Запись видна только при публикации всей цепочки; товар показывается при наличии публичного варианта; вариант с нулевым остатком виден как недоступный.
-- Q: Как должны задаваться и проверяться настраиваемые атрибуты категорий, товаров и вариантов? → A: Атрибуты задаются по категории и уровню с настраиваемыми типом и обязательностью; значения и изменения проверяются по определениям.
+- Q: Как должны задаваться и проверяться настраиваемые атрибуты категорий, товаров и вариантов? → A: Атрибуты задаются по категории и уровню с настраиваемыми типом и обязательностью; значения проверяются по определениям, изменения определений, делающие сохранённые значения недопустимыми, отклоняются.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -48,6 +48,7 @@ As a store administrator, I can define category-specific product attributes, cre
 1. **Given** two categories with different attribute needs, **When** an administrator creates products and variants for each, **Then** category-, product-, and variant-level attributes can be recorded and products can have one or more variants.
 2. **Given** a product variant, **When** the administrator assigns its SKU, price, currency, and stock, **Then** the data is accepted when valid and retained with that variant.
 3. **Given** a catalog entry with invalid submitted commercial data, **When** an administrator attempts to save it, **Then** the change is rejected with a clear explanation and existing values remain unchanged. An incomplete entry cannot be made publicly available.
+4. **Given** a newly created category, product, or variant, **When** an administrator saves it without publishing, **Then** it remains a private draft; explicit publication succeeds only for complete, valid data, including required configured attributes.
 
 ---
 
@@ -66,12 +67,13 @@ As an external application, I can read publicly available catalog data, includin
 3. **Given** a valid public variant with zero stock, **When** the external application reads the catalog, **Then** it can distinguish that the variant is out of stock rather than currently available, with an explicit unavailable status.
 4. **Given** a consumer without authorization for an administrative operation, including an authenticated consumer lacking that permission, **When** it attempts to create, change, or delete catalog data, **Then** the operation is denied and catalog data remains unchanged.
 5. **Given** public categories and products, **When** an external application requests a catalog listing or a particular public product using the documented read interface, **Then** it receives the applicable catalog data or an unambiguous indication that no matching public item exists.
+6. **Given** a published catalog chain, **When** an administrator unpublishes a category, product, or variant, **Then** the affected entry and its descendants are hidden from public reads, and a product with no remaining public variant is omitted.
 
 ### Edge Cases
 
 - An administrator assigns a SKU that is already assigned to another variant; the duplicate is rejected and neither variant is silently overwritten.
-- A price has no currency, a currency is malformed, a price is negative, or stock is negative; invalid commercial data is rejected with a clear explanation.
-- A product has no variants, or a variant has no required commercial data; the catalog applies the configured product rules consistently and does not expose an incomplete offer as valid.
+- A submitted price has no currency, a currency code is not valid under ISO 4217, a price is negative, or stock is negative or fractional; invalid commercial data is rejected with a clear explanation.
+- A product has no publicly visible variants, or a variant lacks required commercial data; the product without a publicly visible variant is omitted and an incomplete offer is never exposed as valid.
 - A category, product, or variant attribute value does not match its configured attribute; the value is rejected rather than silently coerced.
 - A product or variant has no stock; a public zero-stock variant remains visible with an explicit unavailable status and is never represented as available for purchase.
 - A product or variant is not public; accessing it through a listing, detail lookup, or an associated catalog entry must not expose its non-public data.
@@ -86,18 +88,18 @@ As an external application, I can read publicly available catalog data, includin
 - **FR-002**: Authorized administrators MUST be able to create, view, update, and remove catalog categories, products, and variants, subject to catalog integrity rules.
 - **FR-003**: Administrators MUST be able to configure category-specific characteristics applicable to categories, products, and variants, including each attribute’s type and whether it is required, and record values conforming to their definitions, without changing application code.
 - **FR-004**: A product MUST be representable with one or more variants, and each variant MUST have an SKU that is unique across the catalog.
-- **FR-005**: Administrators MUST be able to record and update an authoritative price, its currency, and stock quantity for each variant.
-- **FR-006**: The catalog MUST reject invalid submitted commercial data, including duplicate SKUs, invalid currency identifiers, negative prices, negative stock quantities, and attribute values that violate their definitions, without changing existing valid values. An incomplete offer MUST NOT be made publicly available.
+- **FR-005**: Administrators MUST be able to record and update exactly one authoritative nonnegative price in one valid ISO 4217 currency and a nonnegative integer stock quantity for each complete variant.
+- **FR-006**: The catalog MUST reject invalid submitted commercial data, including duplicate SKUs, invalid ISO 4217 currency codes, negative prices, negative or fractional stock quantities, and attribute values that violate their definitions, without changing existing valid values. An incomplete offer MUST NOT be made publicly available.
 - **FR-007**: Administrators MUST be able to control catalog visibility independently of whether a variant is currently in stock.
 - **FR-008**: External applications MUST be able to use a documented, read-only public catalog interface to list public categories and products and retrieve individual public products, including applicable category, product and variant attributes, SKUs, prices, currencies, and availability.
 - **FR-009**: Creating, modifying, or deleting catalog data MUST require authorization for the relevant administrative operation; anonymous and authenticated consumers lacking permission MUST be denied, with catalog state unchanged.
 - **FR-010**: Public catalog reads MUST exclude incomplete, invalid, and non-public entries and MUST NOT expose their non-public data through related entries. A variant with zero stock MUST NOT be represented as available for purchase.
 - **FR-011**: Validation failures MUST identify the invalid data sufficiently for an administrator to correct it, without silently discarding or changing submitted commercial values.
-- **FR-012**: The catalog MUST preserve valid category, product, variant, and attribute relationships when entries or definitions are edited or removed. An operation that would leave invalid relationships or values MUST be rejected unless a supported, explicit operation resolves the affected data.
+- **FR-012**: The catalog MUST preserve valid category, product, variant, and attribute relationships when entries or definitions are edited or removed. An operation that would leave invalid relationships or values MUST be rejected.
 - **FR-013**: The public read interface MUST communicate an empty result or unavailable public item without disclosing non-public administrative data.
-- **FR-014**: New catalog entries MUST remain private drafts until explicitly published after validation. Administrators MUST be able to unpublish entries. Deletion MUST be rejected when it would leave invalid relationships or data.
+- **FR-014**: New categories, products, and variants MUST remain private drafts until explicitly published by an authorized administrator. Publication MUST be rejected unless the entry is complete and valid, including all required configured attributes. Administrators MUST be able to unpublish entries. Deletion MUST be rejected when it would leave invalid relationships or data.
 - **FR-015**: A category, product, or variant MUST be publicly visible only when it and every applicable parent entry are published and valid. A product MUST be included in public reads only when it has at least one publicly visible variant. A public zero-stock variant MUST remain visible with an unavailable status.
-- **FR-016**: Attribute definitions MUST be configurable for a category and catalog level (category, product, or variant), including value type and requiredness. Values MUST conform to their definitions, and changes that invalidate existing values MUST be rejected unless an explicit supported operation resolves those values.
+- **FR-016**: Attribute definitions MUST be configurable for a category and catalog level (category, product, or variant), including value type and requiredness. Values MUST conform to their definitions, and changes to definitions that would invalidate existing stored values MUST be rejected.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -105,8 +107,8 @@ As an external application, I can read publicly available catalog data, includin
 - **Attribute**: A category-specific configured characteristic for the category, product, or variant level, with a configured value type and requiredness and values constrained by its definition.
 - **Product**: A catalog item assigned to a category, with descriptive attributes and one or more variants.
 - **Variant**: A distinct purchasable form of a product, with its own unique SKU, attributes, price, currency, and stock.
-- **Price**: The monetary amount for an offer and the currency in which that amount is stated.
-- **Inventory**: The stock quantity associated with a variant and the information used to communicate its availability.
+- **Price**: The single authoritative nonnegative monetary amount for a complete variant, in one valid ISO 4217 currency.
+- **Inventory**: The nonnegative integer stock quantity associated with a variant and the information used to communicate its availability.
 - **Public visibility**: Whether a complete, valid catalog entry may be read by an external application; distinct from the variant's stock availability.
 - **Availability**: Whether a valid variant is currently available for purchase based on stock, independently of its public visibility.
 
@@ -117,10 +119,11 @@ As an external application, I can read publicly available catalog data, includin
 - **SC-001**: Following the documented installation and setup instructions in a clean supported host application, an administrator can make all scoped catalog management capabilities usable without changing application code.
 - **SC-002**: An administrator can create and manage at least two categories with different attribute needs and successfully save products in both.
 - **SC-003**: For a synthetic catalog containing products in both categories, an external application can retrieve all public products and their applicable variants, prices, currencies, and availability with no missing required commercial fields.
-- **SC-004**: Every tested duplicate SKU and invalid price, currency, stock, or configured attribute value is rejected, and valid catalog data remains unchanged by the rejected operation.
+- **SC-004**: Every tested duplicate SKU, negative price, invalid ISO 4217 currency code, negative or fractional stock quantity, or invalid configured attribute value is rejected, and valid catalog data remains unchanged by the rejected operation.
 - **SC-005**: Across public listing, detail, and related-entry scenarios, no tested incomplete, invalid, or non-public entry is disclosed; public visibility requires the entry and its applicable parents to be published, products without a public variant are omitted, and each valid public zero-stock variant is visible as unavailable.
 - **SC-006**: All tested anonymous and authenticated-but-unauthorized attempts to perform administrative operations are denied without changes to catalog data; authorized actions remain usable.
 - **SC-007**: All tested edits or removals that would leave invalid catalog relationships or attribute values are rejected without unintended data loss.
+- **SC-008**: All tested new categories, products, and variants remain private until explicit valid publication; all tested attempts to publish incomplete or invalid entries are rejected, and unpublishing hides the affected entry and its descendants from public reads.
 
 ## Assumptions
 
