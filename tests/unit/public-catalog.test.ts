@@ -48,13 +48,13 @@ test('public reads use root published queries and actual physical parent links, 
   };
   const queries: string[] = [];
   const sanitized: string[] = [];
-  const trx = { raw: async () => undefined };
+  const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined };
   const strapi = {
     db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
     documents: (uid: string) => ({ findMany: async (params: any) => {
       queries.push(uid);
       if (uid !== UIDS.definition) assert.equal(params.status, 'published');
-      assert.equal(params.limit, undefined);
+      assert.equal(params.pageSize, 100);
       return rows[uid];
     } }),
     contentTypes: Object.fromEntries(Object.values(UIDS).map((uid) => [uid, uid])),
@@ -65,6 +65,28 @@ test('public reads use root published queries and actual physical parent links, 
   assert.deepEqual(sanitized, [UIDS.category, UIDS.product, UIDS.variant]);
   assert.equal(result.data.length, 1);
   assert.deepEqual(result.data[0].variants.map((v: any) => v.documentId), [variant.documentId]);
+});
+
+test('public eligibility scans beyond the Document Service default page without an arbitrary catalog cap', async () => {
+  const categories = Array.from({ length: 205 }, (_, i) => ({ documentId: `cat-${String(i).padStart(3, '0')}`,
+    id: i + 1, name: `Category ${i}`, attributes: {}, publishedAt: 'now' }));
+  const starts: number[] = [];
+  const strapi: any = {
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx: {
+      raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined,
+    } }), savepoint: async (cb: any) => cb() },
+    documents: (uid: string) => ({ findMany: async (params: any) => {
+      if (uid === UIDS.category) starts.push(params.page);
+      const source = uid === UIDS.category ? categories : [];
+      return source.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
+    } }),
+    contentTypes: { [UIDS.category]: UIDS.category },
+    contentAPI: { sanitize: { output: async (row: any) => row } },
+  };
+  const page = await readPublicCatalog(strapi, 'categories', { limit: 1, offset: 204 });
+  assert.deepEqual(starts, [1, 2, 3]);
+  assert.equal(page.data[0].documentId, 'cat-204');
+  assert.equal(page.meta.hasMore, false);
 });
 
 test('only locally validated bad query parameters expose a 400 explanation; read errors remain generic', async () => {

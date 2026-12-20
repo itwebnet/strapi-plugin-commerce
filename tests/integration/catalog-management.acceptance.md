@@ -1,65 +1,120 @@
-# Catalog management acceptance (Owner-run)
+# Native Content Manager and RBAC acceptance (Owner-run)
 
-Run against the guarded disposable Strapi 5.67.0/PostgreSQL 17 host only after
-Architect static approval. The HTTP function in
-`catalog-management.acceptance.ts` checks anonymous public access, pagination
-shape, query allowlisting, generic hidden 404, and no anonymous generic category
-CRUD. It does not replace the required authenticated role and Content Manager
-checks below.
+Run only against the guarded disposable Strapi 5.67.0/PostgreSQL 17 host after
+Architect static approval. `catalog-management.acceptance.ts` exercises the
+native Content Manager collection routes with synthetic document IDs and admin
+JWTs supplied through process environment variables. It never writes token
+values to output.
 
-Compile from the source checkout, then run against the already-started disposable
-Owner host (the script sends HTTP requests and does not start any service):
+## Native route and payload surface
+
+The pinned Content Manager collection controller accepts these routes:
+
+| Operation | Native route |
+| --- | --- |
+| Create draft | `POST /content-manager/collection-types/:model` |
+| Read | `GET /content-manager/collection-types/:model/:documentId?status=draft` |
+| Save draft | `PUT /content-manager/collection-types/:model/:documentId` |
+| Publish or save-and-publish | `POST /content-manager/collection-types/:model/:documentId/actions/publish` |
+| Unpublish | `POST /content-manager/collection-types/:model/:documentId/actions/unpublish` |
+| Discard changes | `POST /content-manager/collection-types/:model/:documentId/actions/discard` |
+| Clone | `POST /content-manager/collection-types/:model/clone/:sourceId` |
+| Bulk publish | `POST /content-manager/collection-types/:model/actions/bulkPublish` |
+| Bulk unpublish | `POST /content-manager/collection-types/:model/actions/bulkUnpublish` |
+| Bulk delete | `POST /content-manager/collection-types/:model/actions/bulkDelete` |
+| Delete | `DELETE /content-manager/collection-types/:model/:documentId` |
+
+Collection models are the plugin UIDs: `plugin::commerce.category`,
+`plugin::commerce.attribute-definition`, `plugin::commerce.product`, and
+`plugin::commerce.variant`. Body data is the native Content Manager document
+input (fields at the top level, not wrapped in a custom commerce envelope).
+Representative calls:
+
+```http
+POST /content-manager/collection-types/plugin::commerce.category
+Content-Type: application/json
+
+{"name":"Synthetic Apparel","attributes":{"department":"synthetic_apparel"}}
+```
+
+```http
+POST /content-manager/collection-types/plugin::commerce.product
+Content-Type: application/json
+
+{"category":{"connect":[{"documentId":"<category-documentId>"}]},"name":"Synthetic Shirt","attributes":{"material":"synthetic_cotton"}}
+```
+
+```http
+POST /content-manager/collection-types/plugin::commerce.variant
+Content-Type: application/json
+
+{"product":{"connect":[{"documentId":"<product-documentId>"}]},"sku":"SYN-APPAREL-M","attributes":{"size":"M"},"priceAmount":"49.90","currency":"USD","stock":8}
+```
+
+Bulk action bodies use the native `documentIds` array and, where required, the
+native locale field, for example `{"documentIds":["<doc-a>","<doc-b>"]}`. Clone
+uses the native source ID after `/clone/`; Content Manager auto-clone uses
+`/auto-clone/:sourceId`. The `publish` endpoint supports saving and publishing in a
+single Content Manager request. Direct `POST` with `status: "published"` is a
+different operation and must fail closed.
+
+## Executable HTTP/RBAC checks
+
+Before running, create isolated synthetic records through standard Content
+Manager and configure three admin identities: full catalog admin, read-only
+admin, and an authenticated Users & Permissions end-user. Set process variables
+without echoing them; tokens should come from the approved local secret handling
+for this disposable project environment.
 
 ```bash
 npm run acceptance:compile
+read -rs -p 'Admin JWT: ' COMMERCE_ADMIN_TOKEN; export COMMERCE_ADMIN_TOKEN; echo
+read -rs -p 'Read-only admin JWT: ' COMMERCE_READONLY_ADMIN_TOKEN; export COMMERCE_READONLY_ADMIN_TOKEN; echo
+read -rs -p 'End-user JWT: ' COMMERCE_END_USER_TOKEN; export COMMERCE_END_USER_TOKEN; echo
+export APPROVED_SHA='<40-character Architect-approved SHA>'
+export COMMERCE_PRODUCT_DOCUMENT_ID='<published synthetic product documentId>'
+export COMMERCE_VARIANT_DOCUMENT_ID='<synthetic variant documentId>'
+export COMMERCE_CATEGORY_DOCUMENT_ID='<synthetic category documentId>'
+export COMMERCE_DEFINITION_DOCUMENT_ID='<synthetic definition documentId>'
+export COMMERCE_BULK_PUBLISH_VALID_CATEGORY_ID='<complete draft category documentId>'
+export COMMERCE_BULK_PUBLISH_INVALID_CATEGORY_ID='<incomplete draft category documentId>'
+export COMMERCE_BULK_DELETE_VARIANT_A_ID='<complete variant documentId>'
+export COMMERCE_BULK_DELETE_VARIANT_B_ID='<only other complete stored variant of the same published product>'
+export COMMERCE_ARTIFACT_PATH='/absolute/path/to/commerce-plugin.tgz'
+export COMMERCE_ARTIFACT_SHA256='<64-character tarball SHA-256>'
 COMMERCE_BASE_URL=http://127.0.0.1:1337 node tests/integration/dist/tests/integration/catalog-management.acceptance.js
+unset COMMERCE_ADMIN_TOKEN COMMERCE_READONLY_ADMIN_TOKEN COMMERCE_END_USER_TOKEN
 ```
 
-## Native route payloads
+The executable checks anonymous public reads, invalid query and hidden detail
+responses, absence of generic category CRUD, native Content Manager read of a
+synthetic variant, native `ValidationError` field/reason payloads, and unchanged
+variant fields after rejected price/stock edits. It exercises duplicate-SKU
+native clone rejection, mixed valid/incomplete native bulk publication rollback,
+and bulk delete rejection when the selection removes every complete stored
+variant from a retained published product. It checks status-bearing save remains
+draft-only, authorized save-and-publish, discard, unpublish and republish. It
+also verifies that read-only admins and end-users cannot create/update/delete/
+publish/unpublish or change definitions. The full admin must be able to read the
+same Content Manager records.
 
-Content Manager route names are Strapi-version-specific and must be captured from
-the pinned host rather than guessed. For direct native Document Service probes,
-the equivalent payloads under test are:
+## Native UI lifecycle and transaction checks
 
-```json
-{"data":{"name":"Synthetic Apparel","attributes":{"department":"synthetic_apparel"}},"status":"draft"}
-```
+Use the standard Content Manager, retaining native permissions. Exercise create,
+save-and-publish, clone, discard, unpublish and the three bulk actions listed
+above. In browser network capture verify each request body and response while
+keeping cookies/JWTs out of evidence. Include duplicate-SKU clone, an invalid
+member in a mixed bulk publish/delete selection, and a multi-document operation
+that removes the last complete variant of a retained published product. For
+each rejection, capture synthetic before/after state and prove no selected
+member partially committed. Repeat with definition type/key/level/category/
+requiredness edits, parent relations by both documentId and physical row ID,
+conflicting relation commands, unchanged inverse echoes, and parent
+unpublish/republish. Direct detail/read values must show retained draft anchors
+and no published descendant fallback.
 
-```json
-{"data":{"category":{"connect":[{"documentId":"<category-documentId>"}]},"name":"Synthetic Shirt","attributes":{"material":"synthetic_cotton"}},"status":"draft"}
-```
-
-```json
-{"data":{"product":{"connect":[{"documentId":"<product-documentId>"}]},"sku":"SYN-APPAREL-M","attributes":{"size":"M"},"priceAmount":"49.90","currency":"USD","stock":8},"status":"draft"}
-```
-
-The payloads above are test inputs, not public commerce routes. Parent selectors
-are assigned on Product and Variant. Never edit inverse collections. Capture
-native Content Manager RBAC permission names and request paths from this exact
-host as part of the evidence.
-
-## Required manual lifecycle and permission coverage
-
-1. As an authorized administrator create both categories and their typed
-   definitions. Confirm inverse collections are read-only and direct inverse
-   edits return native validation errors.
-2. Exercise anonymous, Users & Permissions user, content API token, and
-   read-only-admin create/update/delete/publish/definition actions. Confirm
-   denied requests leave state unchanged.
-3. Use authorized Content Manager create/update/publish/unpublish/discard/clone
-   and bulk routes. Test ordinary draft create, explicit save-and-publish,
-   incomplete publish, status-bearing update, duplicate-SKU clone, and mixed
-   bulk failure. A failed operation/batch must preserve prior values.
-4. Test category/product/variant relation connect/set/disconnect forms using
-   documentId and physical entry IDs, conflicting targets, unchanged inverse
-   echoes, delete/reparent, retained definition anchors, and last complete
-   stored-variant protection in both snapshots.
-5. Test definitions changing type/key/level/category/requiredness and deletion
-   against all affected drafts and published snapshots.
-6. Save and read `9007199254740993.01`, `0.001`, and `0` exactly. Reject JSON
-   numbers, unmatched amount/currency, invalid currency, invalid stock and
-   duplicate logical SKU without modifying previously valid state.
-
-Reuse the PostgreSQL transaction harness at `postgres/catalog-transaction.acceptance.md`.
-Record sanitized before/after identifiers and outputs in Issue #2; never record
-credentials, cookies, headers or secret values.
+Use `postgres/catalog-transaction.acceptance.md` for lock, nested savepoint,
+outer transaction, and independent connection evidence. Do not copy credentials,
+headers, cookies, database connection strings or SQL diagnostics into Issue #2.
+Report route, synthetic IDs, state summary, exact source SHA and sanitized
+result only.

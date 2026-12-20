@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { CATALOG_LOCK, withCatalogTransaction } from '../../../server/src/services/catalog-transaction';
+import { withOwnerStrapi } from '../helpers/owner-host';
 
 /** Owner-only: call from an initialized pinned Strapi 5.67.0 PostgreSQL host. */
 export async function runCatalogTransactionAcceptance(strapi: any): Promise<void> {
@@ -18,22 +19,42 @@ export async function runCatalogTransactionAcceptance(strapi: any): Promise<void
   });
 
   let finishOuter!: () => void;
-  let signalLocked!: () => void;
-  const outerLocked = new Promise<void>((resolve) => { signalLocked = resolve; });
-  let acquired!: () => void;
-  let waiterHasLock = false;
-  const waiterAcquired = new Promise<void>((resolve) => { acquired = () => { waiterHasLock = true; resolve(); }; });
-  const outer = withCatalogTransaction(strapi, 'exclusive', async () => {
-    signalLocked();
+  let signalLocked!: (pid: number) => void;
+  const outerLocked = new Promise<number>((resolve) => { signalLocked = resolve; });
+  let waiterPid: number | undefined;
+  const outer = withCatalogTransaction(strapi, 'exclusive', async (trx: any) => {
+    const [{ pid }] = (await trx.raw('SELECT pg_backend_pid() AS pid')).rows;
+    signalLocked(Number(pid));
     await new Promise<void>((resolve) => { finishOuter = resolve; });
   });
-  await outerLocked;
-  const waiter = withCatalogTransaction(strapi, 'shared', async () => {
-    acquired();
+  const outerPid = await outerLocked;
+  const waiter = withCatalogTransaction(strapi, 'shared', async (trx: any) => {
+    const [{ pid }] = (await trx.raw('SELECT pg_backend_pid() AS pid')).rows;
+    waiterPid = Number(pid);
   });
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.equal(waiterHasLock, false, 'shared lock must wait while the outer exclusive lock is held');
-  finishOuter();
+  try {
+    const deadline = Date.now() + 5000;
+    let blocked = false;
+    while (Date.now() < deadline) {
+      const result = await strapi.db.connection.raw(
+        'SELECT pid FROM pg_locks WHERE locktype = \'advisory\' AND classid = ? AND objid = ? AND objsubid = 2 AND granted = false',
+        [CATALOG_LOCK.namespace, CATALOG_LOCK.resource],
+      );
+      if (result.rows.some((row: any) => Number(row.pid) !== outerPid)) { blocked = true; break; }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(blocked, true, 'PostgreSQL must report a waiter on the catalog advisory lock');
+    assert.equal(waiterPid, undefined, 'the waiting callback must not run while another connection holds the exclusive lock');
+  } finally {
+    finishOuter();
+  }
   await Promise.all([outer, waiter]);
-  assert.equal(waiterHasLock, true, 'waiting reader should acquire after the outer transaction releases its lock');
+  assert.ok(waiterPid, 'waiting reader should acquire after the outer transaction releases its lock');
+  assert.notEqual(waiterPid, outerPid, 'the conflicting lock proof must use distinct PostgreSQL backends');
+}
+
+if (require.main === module) {
+  withOwnerStrapi(runCatalogTransactionAcceptance)
+    .then(() => process.stdout.write('PostgreSQL transaction acceptance passed; source and environment guards passed\n'))
+    .catch((error) => { process.stderr.write(`${error instanceof Error ? error.message : 'acceptance failed'}\n`); process.exitCode = 1; });
 }

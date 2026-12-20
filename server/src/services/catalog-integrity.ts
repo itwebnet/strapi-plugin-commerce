@@ -1,22 +1,29 @@
 import { issue, type CatalogErrorItem } from './errors';
 
 export type RelationTarget = { documentId?: string; id?: number | string; status?: string };
-export type RelationCommand = { connect?: RelationTarget[]; disconnect?: RelationTarget[]; set?: RelationTarget[] } | RelationTarget | null;
+export type RelationValue = RelationTarget | string | number;
+type RelationInput = RelationValue | RelationValue[];
+export type RelationCommand = { connect?: RelationInput; disconnect?: RelationInput; set?: RelationInput } | RelationInput | null;
 
-export function relationTargets(input: RelationCommand): RelationTarget[] {
-  if (input === null) return [];
-  if (Array.isArray(input)) return input;
-  if (typeof input !== 'object') return [];
-  const command = input as Exclude<RelationCommand, null>;
-  const hasCommands = 'connect' in command || 'disconnect' in command || 'set' in command;
-  if (!hasCommands) return [command as RelationTarget];
-  const sets = command.set ?? [];
-  const connects = command.connect ?? [];
-  if (sets.length && connects.length) return [...sets, ...connects];
-  return sets.length ? sets : connects;
+function relationValueList(value: RelationInput | null | undefined): RelationValue[] {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
 }
 
-export function resolveLogicalTarget(target: RelationTarget, physicalToDocument: Map<string, string>): string | undefined {
+export function relationTargets(input: RelationCommand): RelationValue[] {
+  if (input === null) return [];
+  if (Array.isArray(input)) return input;
+  if (typeof input !== 'object') return [input as RelationTarget];
+  const command: any = input;
+  const hasCommands = 'connect' in command || 'disconnect' in command || 'set' in command;
+  if (!hasCommands) return [command as RelationTarget];
+  return [...relationValueList(command.set), ...relationValueList(command.connect), ...relationValueList(command.disconnect)];
+}
+
+export function resolveLogicalTarget(target: RelationValue, physicalToDocument: Map<string, string>): string | undefined {
+  if (typeof target === 'string') return physicalToDocument.get(target) ?? target;
+  if (typeof target === 'number') return physicalToDocument.get(String(target));
+  if (!target || typeof target !== 'object') return undefined;
   if (target.documentId) return target.documentId;
   if (target.id !== undefined) return physicalToDocument.get(String(target.id));
   return undefined;
@@ -30,13 +37,45 @@ export function validateRelationCandidate(
   required: boolean,
 ): { target?: string; errors: CatalogErrorItem[] } {
   const errors: CatalogErrorItem[] = [];
-  const targets = relationTargets(command);
-  const resolved = targets.map((target) => resolveLogicalTarget(target, physicalToDocument));
-  const unique = [...new Set(resolved.filter((value): value is string => Boolean(value)))];
-  if (resolved.some((value) => !value) || unique.length > 1) {
+  if (command === undefined) return { target: currentDocumentId, errors };
+  const object = command && typeof command === 'object' && !Array.isArray(command) ? command as any : undefined;
+  const hasCommands = Boolean(object && ('connect' in object || 'disconnect' in object || 'set' in object));
+  if (hasCommands && object.set !== undefined && (object.connect !== undefined || object.disconnect !== undefined)) {
     errors.push(issue(field, 'Relation payload has an unknown or conflicting logical target.', 'RELATIONSHIP_CONFLICT'));
+    return { target: undefined, errors };
   }
-  const target = unique[0] ?? (command === null || (typeof command === 'object' && 'set' in command) ? undefined : currentDocumentId);
+  const targetList = (items: RelationInput | null | undefined): { values: string[]; invalid: boolean } => {
+    const resolved = relationValueList(items).map((item) => resolveLogicalTarget(item, physicalToDocument));
+    return { values: resolved.filter((value): value is string => Boolean(value)), invalid: resolved.some((value) => !value) };
+  };
+  let target: string | undefined;
+  if (command === null) {
+    target = undefined;
+  } else if (hasCommands && object.set !== undefined) {
+    const set = targetList(object.set);
+    const unique = [...new Set(set.values)];
+    if (set.invalid || unique.length > 1) errors.push(issue(field, 'Relation payload has an unknown or conflicting logical target.', 'RELATIONSHIP_CONFLICT'));
+    target = unique[0];
+  } else if (hasCommands) {
+    const disconnect = targetList(object.disconnect);
+    const connect = targetList(object.connect);
+    const disconnectIds = [...new Set(disconnect.values)];
+    const connectIds = [...new Set(connect.values)];
+    if (disconnect.invalid || connect.invalid || disconnectIds.length > 1 || connectIds.length > 1 ||
+      (disconnectIds.length > 0 && currentDocumentId && disconnectIds.some((id) => id !== currentDocumentId))) {
+      errors.push(issue(field, 'Relation payload has an unknown or conflicting logical target.', 'RELATIONSHIP_CONFLICT'));
+    } else {
+      target = connectIds[0] ?? (disconnectIds.includes(currentDocumentId ?? '') ? undefined : currentDocumentId);
+    }
+  } else if (Array.isArray(command)) {
+    const resolved = targetList(command);
+    const unique = [...new Set(resolved.values)];
+    if (resolved.invalid || unique.length > 1) errors.push(issue(field, 'Relation payload has an unknown or conflicting logical target.', 'RELATIONSHIP_CONFLICT'));
+    target = unique[0];
+  } else {
+    target = resolveLogicalTarget(command as RelationTarget, physicalToDocument);
+    if (!target) errors.push(issue(field, 'Relation payload has an unknown or conflicting logical target.', 'RELATIONSHIP_CONFLICT'));
+  }
   if (required && !target) errors.push(issue(field, 'A logical parent is required.', 'RELATIONSHIP_CONFLICT'));
   return { target, errors };
 }

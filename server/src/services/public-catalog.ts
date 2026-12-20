@@ -49,10 +49,19 @@ function definitionsFor(rows: any[]): AttributeDefinition[] {
     key: row.key, level: row.level, valueType: row.valueType, required: row.required }));
 }
 
+async function findAll(strapi: any, uid: string, params: Record<string, unknown> = {}): Promise<any[]> {
+  const rows: any[] = [];
+  for (let pageNumber = 1; ; pageNumber += 1) {
+    const page = await strapi.documents(uid).findMany({ ...params, page: pageNumber, pageSize: 100 });
+    rows.push(...page);
+    if (page.length < 100) return rows;
+  }
+}
+
 export async function readPublicCatalog(strapi: any, kind: 'categories' | 'products' | 'product', args: { documentId?: string; limit?: number; offset?: number }): Promise<any> {
   return withReadLock(strapi, async () => {
-    const definitions = definitionsFor(await strapi.documents(UIDS.definition).findMany({ populate: { category: true } }));
-    const rawCategories = await strapi.documents(UIDS.category).findMany({ status: 'published' });
+    const definitions = definitionsFor(await findAll(strapi, UIDS.definition, { populate: { category: true } }));
+    const rawCategories = await findAll(strapi, UIDS.category, { status: 'published' });
     // Match physical published relations as well as logical identity. Do not
     // reconstruct missing links or accept a draft row of the same document.
     const categories = new Map<number, PublicCategorySource>();
@@ -67,7 +76,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
       const data = [...categories.values()].sort((a, b) => a.documentId.localeCompare(b.documentId)).map(projectCategory);
       return paginate(data, args.limit ?? 25, args.offset ?? 0);
     }
-    const rawProducts = await strapi.documents(UIDS.product).findMany({ status: 'published', populate: { category: true } });
+    const rawProducts = await findAll(strapi, UIDS.product, { status: 'published', populate: { category: true } });
     const products = new Map<number, PublicProductSource>();
     for (const raw of rawProducts) {
       if (!raw.publishedAt || raw.id == null) continue;
@@ -77,7 +86,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
       if (sanitized.documentId !== raw.documentId) continue;
       products.set(raw.id, { ...sanitized, category, variants: [] });
     }
-    const rawVariants = await strapi.documents(UIDS.variant).findMany({ status: 'published', populate: { product: true } });
+    const rawVariants = await findAll(strapi, UIDS.variant, { status: 'published', populate: { product: true } });
     for (const raw of rawVariants) {
       if (!raw.publishedAt || raw.id == null) continue;
       const product = products.get(raw.product?.id);

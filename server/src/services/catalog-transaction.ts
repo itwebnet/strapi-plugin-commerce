@@ -12,6 +12,12 @@ async function lock(trx: KnexTransaction, mode: 'shared' | 'exclusive'): Promise
   await trx.raw(`SELECT ${fn}(?, ?)`, [CATALOG_LOCK.namespace, CATALOG_LOCK.resource]);
 }
 
+async function assertReadCommitted(trx: KnexTransaction): Promise<void> {
+  const result: any = await trx.raw('SHOW transaction_isolation');
+  const isolation = result?.rows?.[0]?.transaction_isolation;
+  if (isolation !== 'read committed') throw new Error(`Catalog transaction requires READ COMMITTED isolation; received ${String(isolation)}.`);
+}
+
 /**
  * Run the complete guarded operation under one transaction-scoped catalog lock.
  * Existing transaction callers get a savepoint around the full callback so a
@@ -21,6 +27,7 @@ export async function withCatalogTransaction<T>(strapi: { db: Database }, mode: 
   const nested = strapi.db.inTransaction();
   return strapi.db.transaction(async ({ trx }) => {
     if (!nested) await trx.raw('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    await assertReadCommitted(trx);
     await lock(trx, mode);
     // Join the savepoint's active Strapi transaction, not the parent
     // transactor. Both native writes and explicit callback queries then use

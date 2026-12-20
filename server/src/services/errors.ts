@@ -1,18 +1,19 @@
 export type CatalogErrorItem = { path: string; message: string; reason: string };
 
-export class CatalogValidationError extends Error {
-  readonly details: { errors: CatalogErrorItem[] };
-  readonly status = 400;
+type ValidationErrorConstructor = new (message: string, details?: unknown) => Error;
+type StrapiUtilsModule = { errors?: { ValidationError?: ValidationErrorConstructor } };
+type ModuleLoader = (specifier: string) => Promise<StrapiUtilsModule>;
 
-  constructor(errors: CatalogErrorItem[]) {
-    super(errors.map((error) => `${error.path}: ${error.message}`).join('; '));
-    this.name = 'ValidationError';
-    this.details = { errors };
-  }
-}
+const importModule = new Function('specifier', 'return import(specifier)') as ModuleLoader;
 
-export function fail(errors: CatalogErrorItem[]): never {
-  throw new CatalogValidationError(errors);
+export async function createNativeValidationError(
+  errors: CatalogErrorItem[],
+  loader: ModuleLoader = importModule,
+): Promise<Error> {
+  const utilities = await loader('@strapi/utils');
+  const ValidationError = utilities.errors?.ValidationError;
+  if (!ValidationError) throw new Error('The pinned Strapi runtime does not expose errors.ValidationError.');
+  return new ValidationError(errors.map((error) => `${error.path}: ${error.message}`).join('; '), { errors });
 }
 
 export function issue(path: string, message: string, reason: string): CatalogErrorItem {
