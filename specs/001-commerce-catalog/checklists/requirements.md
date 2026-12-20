@@ -31,4 +31,6 @@
 
 ## Notes
 
-- Checklist reviewed against the completed specification. It confirms requirements quality only; implementation and runtime validation remain pending.
+- Checklist reviewed against the corrected specification and its explicit provisional assumptions. Strapi 5/PostgreSQL are ratified product constraints, not implementation instructions; API design is deferred to PLAN.
+- CLARIFY must confirm the provisional business rules for prices and currency/quantity semantics, draft/removal lifecycle, and effective public visibility including zero-stock and parent/child relationships. No unresolved decision is represented as Owner-approved.
+- This confirms requirements quality for Architect Review before CLARIFY, not Owner acceptance or implementation/runtime proof.
