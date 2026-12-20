@@ -4,8 +4,8 @@ import variant from './variant/schema';
 import attributeDefinition from './attribute-definition/schema';
 
 export default {
-  category,
-  product,
-  variant,
-  'attribute-definition': attributeDefinition,
+  category: { schema: category },
+  product: { schema: product },
+  variant: { schema: variant },
+  'attribute-definition': { schema: attributeDefinition },
 };

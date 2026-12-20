@@ -9,6 +9,6 @@ export function validateVariant(candidate: Record<string, any>, owners: SkuOwner
     const conflict = findSkuConflict({ documentId: candidate.documentId ?? '__new__', sku: candidate.sku }, owners);
     if (conflict) errors.push(issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'));
   }
-  errors.push(...validateAttributeMap(candidate.attributes ?? {}, definitions, categoryId, 'variant', publish));
+  errors.push(...validateAttributeMap(candidate.attributes, definitions, categoryId, 'variant', publish));
   return errors;
 }

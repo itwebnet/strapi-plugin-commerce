@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eligibleCategory, eligibleVariant, paginate, projectProduct } from '../../server/src/services/public-catalog';
+import { eligibleCategory, eligibleVariant, paginate, projectProduct, readPublicCatalog } from '../../server/src/services/public-catalog';
+import { UIDS } from '../../server/src/uids';
+import catalogController from '../../server/src/controllers/catalog';
 import { apparelCategory, apparelProduct, apparelVariant, definitions } from './fixtures/catalog';
 
 test('eligible public DTOs include only complete published-chain data and omit private fields', () => {
@@ -21,4 +23,58 @@ test('zero stock remains visible as unavailable and pagination is performed over
   assert.equal(eligibleVariant({ ...apparelVariant, stock: 0, product: apparelProduct }, definitions), true);
   assert.deepEqual(paginate(['a', 'b', 'c'], 1, 1), { data: ['b'], meta: { limit: 1, offset: 1, hasMore: true } });
   assert.equal(paginate(['a'], 25, 5).meta.hasMore, false);
+});
+
+test('a variant of another logical product is not projected under a caller-supplied parent', () => {
+  const unrelated = { ...apparelProduct, documentId: 'other-product' };
+  assert.equal(projectProduct({ ...apparelProduct, variants: [{ ...apparelVariant, product: unrelated }] }, definitions), undefined);
+});
+
+test('public reads use root published queries and actual physical parent links, sanitizing each model', async () => {
+  const publishedAt = '2026-12-21T00:00:00.000Z';
+  const category = { ...apparelCategory, id: 11, publishedAt };
+  const draftCategory = { ...category, id: 12, publishedAt: null };
+  const product = { ...apparelProduct, id: 21, publishedAt, category, variants: undefined };
+  const draftParentProduct = { ...product, id: 22, documentId: 'hidden-product', category: draftCategory };
+  const draftProduct = { ...product, id: 23, publishedAt: null };
+  const variant = { ...apparelVariant, id: 31, publishedAt, product };
+  const rows: Record<string, any[]> = {
+    [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
+    [UIDS.category]: [category, draftCategory],
+    [UIDS.product]: [product, draftParentProduct, draftProduct],
+    [UIDS.variant]: [variant, { ...variant, id: 32, documentId: 'draft-variant', publishedAt: null },
+      { ...variant, id: 33, documentId: 'draft-linked', product: draftProduct },
+      { ...variant, id: 34, documentId: 'hidden-variant', product: draftParentProduct }],
+  };
+  const queries: string[] = [];
+  const sanitized: string[] = [];
+  const trx = { raw: async () => undefined };
+  const strapi = {
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
+    documents: (uid: string) => ({ findMany: async (params: any) => {
+      queries.push(uid);
+      if (uid !== UIDS.definition) assert.equal(params.status, 'published');
+      assert.equal(params.limit, undefined);
+      return rows[uid];
+    } }),
+    contentTypes: Object.fromEntries(Object.values(UIDS).map((uid) => [uid, uid])),
+    contentAPI: { sanitize: { output: async (row: any, model: string) => { sanitized.push(model); return row; } } },
+  };
+  const result = await readPublicCatalog(strapi, 'products', {});
+  assert.deepEqual(queries, [UIDS.definition, UIDS.category, UIDS.product, UIDS.variant]);
+  assert.deepEqual(sanitized, [UIDS.category, UIDS.product, UIDS.variant]);
+  assert.equal(result.data.length, 1);
+  assert.deepEqual(result.data[0].variants.map((v: any) => v.documentId), [variant.documentId]);
+});
+
+test('only locally validated bad query parameters expose a 400 explanation; read errors remain generic', async () => {
+  const strapi = { db: { inTransaction: () => { throw Object.assign(new Error('private database detail'), { status: 400 }); } } };
+  const controller = catalogController({ strapi });
+  const invalid: any = { query: { limit: '1.5' } };
+  await controller.listProducts(invalid);
+  assert.equal(invalid.status, 400);
+  const failed: any = { query: {} };
+  await controller.listProducts(failed);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.body.error.message, 'Catalog is unavailable.');
 });

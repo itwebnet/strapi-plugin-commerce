@@ -65,7 +65,7 @@ async function unchangedInverseEcho(strapi: StrapiLike, uid: string, value: any,
 
 async function validateRecord(strapi: StrapiLike, uid: string, documentId: string | undefined, data: Record<string, any>, status: string | undefined): Promise<void> {
   const current = documentId ? await strapi.documents(uid).findOne({ documentId, status: 'draft', populate: '*' }) : undefined;
-  const candidate = { ...(current ?? {}), ...data };
+  const candidate = { ...(uid === UIDS.definition ? { required: false } : {}), ...(current ?? {}), ...data };
   const publish = status === 'published' || status === 'publish';
   const errors = [] as ReturnType<typeof issue>[];
   for (const field of inverseFields[uid] ?? []) {
@@ -102,7 +102,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
       const affected = levelIndex.flatMap((index) => records[index]).filter((row) => {
         const rowCategory = row.documentId === categoryId ? categoryId : row.category?.documentId ?? row.product?.category?.documentId;
         return rowCategory === categoryId;
-      }).map((row) => ({ documentId: row.documentId, attributes: row.attributes ?? {} }));
+      }).map((row) => ({ documentId: row.documentId, attributes: row.attributes }));
       if (current && (current.key !== candidate.key || current.level !== candidate.level || current.category?.documentId !== categoryId)) {
         const oldIndexes = current.level === 'category' ? [0, 1] : current.level === 'product' ? [2, 3] : [4, 5];
         const oldReferenced = oldIndexes.flatMap((index) => records[index]).some((row) => {
@@ -123,7 +123,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
       const versions = documentId ? await Promise.all(['draft', 'published'].map((version) => strapi.documents(uid).findOne({ documentId, status: version, populate: { category: true } }).catch(() => undefined))) : [];
       const variants = documentId ? await Promise.all(['draft', 'published'].map((version) => strapi.documents(UIDS.variant).findMany({ filters: { product: { documentId } }, status: version, limit: 10000 }))).then((rows) => rows.flat()) : [];
       const completeVariants = variants.filter((variant: any) => validateCommercial(variant, true).length === 0 &&
-        validateAttributeMap(variant.attributes ?? {}, definitions, categoryId, 'variant', true).length === 0).map((variant: any) => ({ documentId: variant.documentId, complete: true }));
+        validateAttributeMap(variant.attributes, definitions, categoryId, 'variant', true).length === 0).map((variant: any) => ({ documentId: variant.documentId, complete: true }));
       const publishedCategory = publish ? await strapi.documents(UIDS.category).findOne({ documentId: categoryId, status: 'published' }).catch(() => undefined) : undefined;
       if (publish && !publishedCategory) errors.push(issue('category', 'Publish the parent category before its product.', 'INCOMPLETE_PUBLICATION'));
       errors.push(...validateProduct({ ...candidate, variants: completeVariants }, versions.filter(Boolean).map((version: any) => ({ documentId: version.documentId, published: Boolean(version.publishedAt), parentId: version.category?.documentId })), definitions, categoryId, publish));
@@ -149,7 +149,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
     if (uid === UIDS.variant) errors.push(...validateCommercial(candidate, publish));
     if (categoryId) {
       const defs = await definitionsFor(strapi, categoryId);
-      errors.push(...validateAttributeMap(candidate.attributes ?? {}, defs, categoryId, uid === UIDS.product ? 'product' : 'variant', publish));
+      errors.push(...validateAttributeMap(candidate.attributes, defs, categoryId, uid === UIDS.product ? 'product' : 'variant', publish));
     }
   }
   if (errors.length) throw new CatalogValidationError(errors);
@@ -177,7 +177,7 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
           if (context.uid === UIDS.variant) {
             const product = await strapi.documents(UIDS.product).findOne({ documentId: parentId, status: 'draft', populate: { category: true } });
             const definitions = product?.category?.documentId ? await definitionsFor(strapi, product.category.documentId) : [];
-            const problems = [...validateCommercial(published, true), ...validateAttributeMap(published.attributes ?? {}, definitions, product?.category?.documentId, 'variant', true)];
+            const problems = [...validateCommercial(published, true), ...validateAttributeMap(published.attributes, definitions, product?.category?.documentId, 'variant', true)];
             if (problems.length) throw new CatalogValidationError(problems);
           }
         }
@@ -217,7 +217,7 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
           const product = await strapi.documents(UIDS.product).findOne({ documentId: productId, status: 'published', populate: { category: true } }).catch(() => undefined);
           if (product) {
             const definitions = await definitionsFor(strapi, product.category?.documentId);
-            const complete = remaining.some((row: any) => validateCommercial(row, true).length === 0 && validateAttributeMap(row.attributes ?? {}, definitions, product.category.documentId, 'variant', true).length === 0);
+            const complete = remaining.some((row: any) => validateCommercial(row, true).length === 0 && validateAttributeMap(row.attributes, definitions, product.category.documentId, 'variant', true).length === 0);
             if (!complete) throw new CatalogValidationError([issue('variants', 'Cannot remove the last complete stored variant of a retained published product.', 'INCOMPLETE_PUBLICATION')]);
           }
         }

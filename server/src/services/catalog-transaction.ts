@@ -22,7 +22,10 @@ export async function withCatalogTransaction<T>(strapi: { db: Database }, mode: 
   return strapi.db.transaction(async ({ trx }) => {
     if (!nested) await trx.raw('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await lock(trx, mode);
-    return strapi.db.savepoint(() => callback(trx));
+    // Join the savepoint's active Strapi transaction, not the parent
+    // transactor. Both native writes and explicit callback queries then use
+    // the same guarded savepoint on the locked connection.
+    return strapi.db.savepoint(() => strapi.db.transaction(({ trx: guardedTrx }) => callback(guardedTrx)));
   });
 }
 

@@ -11,8 +11,9 @@ export const definitions: AttributeDefinition[] = [
 ];
 
 export const apparelCategory: PublicCategorySource = { documentId: 'cat-apparel', name: 'Synthetic Apparel', attributes: { department: 'synthetic_apparel' } };
-export const apparelVariant: PublicVariantSource = { documentId: 'var-m', sku: 'SYN-APPAREL-M', attributes: { size: 'M' }, priceAmount: '49.90', currency: 'USD', stock: 8 };
-export const apparelProduct: PublicProductSource = { documentId: 'prod-shirt', name: 'Synthetic Shirt', attributes: { material: 'synthetic_cotton' }, category: apparelCategory, variants: [apparelVariant] };
+const apparelProductBase: PublicProductSource = { documentId: 'prod-shirt', name: 'Synthetic Shirt', attributes: { material: 'synthetic_cotton' }, category: apparelCategory };
+export const apparelVariant: PublicVariantSource = { documentId: 'var-m', sku: 'SYN-APPAREL-M', attributes: { size: 'M' }, priceAmount: '49.90', currency: 'USD', stock: 8, product: apparelProductBase };
+export const apparelProduct: PublicProductSource = { ...apparelProductBase, variants: [apparelVariant] };
 
 export const electronics: { category: PublicCategorySource; product: PublicProductSource; variant: PublicVariantSource } = {
   category: { documentId: 'cat-electronics', name: 'Synthetic Electronics', attributes: { sector: 'consumer_electronics' } },

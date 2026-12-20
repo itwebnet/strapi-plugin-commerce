@@ -8,14 +8,17 @@ export function validateDefinitionSave(candidate: AttributeDefinition, definitio
   if (!['category', 'product', 'variant'].includes(candidate.level) || !['string', 'integer', 'number', 'boolean'].includes(candidate.valueType) || typeof candidate.required !== 'boolean') {
     errors.push(issue('definition', 'Level, value type and requiredness must use supported types.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
   }
+  const previous = candidate.documentId ? definitions.find((definition) => definition.documentId === candidate.documentId) : undefined;
+  const sameIdentity = previous && previous.categoryId === candidate.categoryId && previous.level === candidate.level && previous.key === candidate.key;
+  const requiresNewValue = candidate.required && (!sameIdentity || !previous?.required);
+  const prospective = [...definitions.filter((definition) => !candidate.documentId || definition.documentId !== candidate.documentId), candidate];
   for (const record of affected) {
     const map = record.attributes;
     const exists = Boolean(map && typeof map === 'object' && !Array.isArray(map) && Object.hasOwn(map, candidate.key));
-    if (candidate.required && !exists) {
+    if (requiresNewValue && !exists) {
       errors.push(issue(`attributes.${candidate.key}`, `Required value is missing from ${record.documentId}.`, 'ATTRIBUTE_DEFINITION_CONFLICT'));
-    } else if (exists) {
-      errors.push(...validateAttributeMap(map, [candidate], candidate.categoryId, candidate.level as AttributeLevel, false));
     }
+    errors.push(...validateAttributeMap(map, prospective, candidate.categoryId, candidate.level as AttributeLevel, false));
   }
   return errors;
 }
