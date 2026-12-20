@@ -105,15 +105,25 @@ and [SQL schema builder](https://github.com/strapi/strapi/blob/47370b27aabf7f809
 
 **Decision**: One outer native transaction around validation/mutation, with one
 catalog PostgreSQL transaction advisory lock: exclusive for mutations, shared
-for multi-query public reads. Nested operations reuse the transaction, execute
-sequentially and propagate failures through rollback. Native validation stays in
-place; business guarantees do not depend on UI checks or post-commit events.
+for multi-query public reads. Nested operations reuse the transaction; plugin-owned queries execute
+sequentially. Acquire the lock on the transaction connection and use PostgreSQL
+READ COMMITTED for fresh validation reads after lock acquisition. Where a caller
+already opened a transaction, use a savepoint around the full guarded operation,
+including its postcondition checks, after acquiring the lock. Native validation
+stays in place; business guarantees do not depend on UI checks or post-commit
+events.
 
 **Rationale**: Transactions group rollback but ordinary isolation still permits
 check-then-write races. One lock covers absent-SKU ownership, definitions/values
 and references/deletion without a persistent coordination entity. Native context
-propagates into Document Service/Query Engine. Transaction locks release on end;
-advisory locking is cooperative, not protection against unsupported raw SQL.
+propagates into Document Service/Query Engine. The pinned database implementation
+joins existing transactions without an independent rollback; the repository
+write savepoint covers only the core write, not middleware postconditions. A
+guard failure must undo its own changes even if a trusted enclosing caller
+catches the error. The native Content Manager bulk manager wraps delete, publish
+and unpublish batches in a single transaction; preserve this rollback boundary.
+Transaction locks release at the outermost end; advisory locking is cooperative,
+not protection against unsupported raw SQL.
 
 **Alternatives considered**: Checks outside the write transaction are insufficient;
 fine-grained locks add ordering/absent-key complexity; serializable transactions
@@ -123,7 +133,9 @@ in PLAN. Removing it requires a proven replacement for the same guarantee.
 
 **Sources**: [experimental Strapi transactions](https://docs.strapi.io/cms/database-transactions),
 [PostgreSQL advisory locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS),
-pinned [transaction wrapper](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/core/src/services/document-service/common.ts).
+pinned [transaction wrapper](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/core/src/services/document-service/common.ts),
+[database transaction/savepoint implementation](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/database/src/index.ts),
+[Content Manager document manager](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/services/document-manager.ts).
 Middleware/transaction/bulk coverage and concurrency require later Owner DB checks.
 
 ## R6 — Configurable attributes
@@ -154,8 +166,12 @@ the child; inverse collections are read-only in native Content Manager and serve
 validation rejects caller-authored inverse edits. Reject reparenting while the
 child has a published snapshot: unpublish → validated reassignment → publish.
 Child publication requires published parents. Product publication needs a complete
-stored variant (draft allowed), avoiding a circular publish dependency. Its public
-visibility additionally needs a published variant; zero stock remains unavailable.
+stored variant (draft allowed), avoiding a circular publish dependency. Direct
+Document Service create-and-publish is rejected; the native explicit Publish
+action can save a draft and publish it atomically under its native permissions.
+Attribute definitions are non-D&P and retain a relation to the draft category
+even when the category is unpublished. Product public visibility additionally
+needs a published variant; zero stock remains unavailable.
 Draft content edits preserve the published version. Guard all affected snapshots.
 
 **Rationale**: Document Service defaults to draft; reads must explicitly select
@@ -167,7 +183,12 @@ D&P child links are not reconstructed simply by republishing their parent.
 Native bidirectional inverse relations are included in parent publication and
 mapped to existing published children, allowing native relation reconstruction.
 Read-only inverse fields and reparent guards avoid silently rebinding a published
-child from a differently assigned draft. No custom restoration table/service.
+child from a differently assigned draft. No custom restoration table/service. The native relation transform can expand a
+non-D&P-to-D&P relation to both physical versions or select a specific version.
+Validate relation commands using logical IDs before native normalization and
+ensure definitions always retain the same category's draft association; deduplicate
+native sibling links by documentId. Native UI save/publish and bulk actions retain
+their actual transaction boundary, not a bespoke administrative protocol.
 
 **Alternatives considered**: Custom publication boolean; stock-based hiding;
 unfiltered populate; cascade unpublish; unidirectional catalog relations. These
@@ -181,20 +202,28 @@ or fail to retain the native inverse reconstruction path.
 [relation population](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/core/src/services/document-service/utils/populate.ts),
 [publication transformation](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/core/src/services/document-service/entries.ts),
 [relation attachment](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/database/src/entity-manager/index.ts),
-[native editable metadata](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/services/utils/configuration/metadatas.ts).
+[native editable metadata](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/services/utils/configuration/metadatas.ts),
+[native administrative publish controller](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/controllers/collection-types.ts),
+[relation target status](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/core/src/services/document-service/transform/relations/utils/dp.ts),
+[to-one normalization](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/core/src/services/document-service/transform/relations/utils/xto-one.ts).
 Reconstruction is source-derived, not runtime proof; Owner validation is mandatory.
 
 ## R8 — Authorization and public API
 
 **Decision**: Native Content Manager operation-specific administrator RBAC. Only
 three public GET handlers; no generated content API CRUD or GraphQL exposure.
-Return eligible allowlisted DTOs regardless of caller privilege, with appropriate
+If GraphQL is already installed in the host, disable Shadow CRUD for all four
+commerce UIDs before schema generation using its native extension service; no
+new GraphQL dependency or endpoint. Return eligible allowlisted DTOs regardless
+of caller privilege, with appropriate
 model-aware Strapi sanitization. Hidden/unknown products have the same generic 404.
 Allow only pagination query keys, never caller status/populate/fields.
 
 **Rationale**: Admin RBAC differs from end-user permissions. Document Service is
 not a permission-aware public response. Schema sanitization also does not compute
-catalog visibility. Both projection/eligibility and native sanitation are needed.
+catalog visibility. Both projection/eligibility and native sanitation are needed. Pinned GraphQL
+source enumerates plugin content-types automatically when Shadow CRUD is enabled;
+not registering custom resolvers is insufficient to exclude commerce models.
 
 **Alternatives considered**: Generic CRUD/client population expands exposure;
 custom authentication duplicates Strapi; GraphQL/custom admin API adds unnecessary
@@ -203,7 +232,9 @@ interfaces.
 **Sources**: [RBAC](https://docs.strapi.io/cms/features/rbac),
 [Users & Permissions](https://docs.strapi.io/cms/features/users-permissions),
 [Document Service warning](https://docs.strapi.io/cms/api/document-service),
-[controller sanitization](https://docs.strapi.io/cms/backend-customization/controllers).
+[controller sanitization](https://docs.strapi.io/cms/backend-customization/controllers),
+[GraphQL Shadow CRUD controls](https://docs.strapi.io/cms/plugins/graphql),
+[pinned GraphQL generation](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/plugins/graphql/server/src/services/content-api/index.ts).
 
 ## Closure and evidence limits
 

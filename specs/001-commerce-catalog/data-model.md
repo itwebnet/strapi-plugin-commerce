@@ -20,8 +20,14 @@ Use native bidirectional Category.products (`mappedBy: category`) ↔
 Product.category (`inversedBy: products`) and Product.variants (`mappedBy: product`)
 ↔ Variant.product (`inversedBy: variants`). Child parent selectors are writable;
 inverse collections are read-only through native Content Manager metadata and
-server rejection of caller-authored inverse changes. AttributeDefinition.category
-is a unidirectional many-to-one. Find dependents through owning relations.
+server rejection of caller-authored inverse changes (unchanged echoes are not
+changes). AttributeDefinition.category is a unidirectional many-to-one and must
+retain a link to the category draft. Normalize native relation commands and
+physical/logical IDs to one intended logical parent before validation; reject
+conflicting targets instead of silently choosing one. Since native non-D&P
+relations may link to both category versions, deduplicate by documentId and
+require the draft anchor after every affected operation. Find dependents through
+owning relations, including retained drafts.
 
 ## Category — `plugin::commerce.category`
 
@@ -41,7 +47,7 @@ published categories even without a public product. No hierarchy or inheritance.
 | Field | Native representation | Rule |
 | --- | --- | --- |
 | documentId | Strapi identity | Administrative identity |
-| category | many-to-one Category | Required on save; existing logical category |
+| category | many-to-one Category | Required on save; existing logical category, retained draft anchor across unpublish/republish |
 | key | string | Identifier matching `[A-Za-z][A-Za-z0-9_]*` |
 | level | enumeration | `category`, `product`, `variant` |
 | valueType | enumeration | `string`, `integer`, `number`, `boolean` |
@@ -131,7 +137,7 @@ reservation, decrement or order behavior.
 
 | Operation | Validation | Result |
 | --- | --- | --- |
-| Create | Parent existence, supplied data; no combined create-and-publish | Private draft |
+| Create | Parent existence, supplied data; reject direct Document Service create with published status | Private draft (Category/Product/Variant); immediately effective AttributeDefinition |
 | Save draft | Merged candidate, supplied values and affected graph | Draft saved, published snapshot retained |
 | Publish | Complete entry, required attributes, published parent; product needs a complete stored variant | Native published snapshot created/replaced atomically |
 | Unpublish | Authorized operation under mutation lock | Published snapshot removed, draft retained, descendants effectively hidden |
@@ -144,7 +150,12 @@ chain. Native publication can otherwise omit missing published parent relations,
 so reject that case explicitly. Publishing a parent does not publish child content.
 Unpublishing the last public variant hides the product without destroying data.
 All lifecycle paths, including status-bearing updates and bulk native operations,
-use the mutation boundary. Errors preserve existing values through rollback.
+use the mutation boundary. An explicit authorized native Publish request may
+create/update the draft and publish it in the same outer transaction; an ordinary
+create/save does not publish. Errors preserve existing values through rollback,
+including failure of a middleware postcondition inside an existing transaction.
+A discard that would erase a retained logical parent while the parent is
+unpublished must be rejected; do not reconstruct an invalid draft manually.
 
 Native parent unpublish removes its published physical row and attached joins;
 the draft's logical associations survive. Bidirectional inverse relations let
@@ -161,9 +172,10 @@ unpublish/republish behavior on the target version.
 - Reject category deletion while any Product snapshot or AttributeDefinition refers
   to it; no cascade/detach.
 - Reject product deletion while any Variant snapshot refers to it.
-- Reject deletion/reassignment of the last complete stored variant of a
-  published product if its retained published data would become incomplete.
-  Unpublish the product first when removing its last variant.
+- Reject any mutation that would leave a retained published product without
+  a complete stored variant, including deletion, reassignment, or clearing the
+  last complete draft when there is no complete published variant. Unpublish the
+  product first when removing its last complete stored variant.
 - Reject definition deletion while any stored map references it. Required values
   cannot first be removed from a published entry: safely relax requiredness or
   unpublish/edit before removing values/definition.

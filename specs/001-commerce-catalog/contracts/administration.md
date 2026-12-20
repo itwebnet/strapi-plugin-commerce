@@ -20,8 +20,11 @@ read-only administrator cannot gain write rights by calling a native endpoint
 directly. A save request cannot grant itself publication permission. Attribute
 definitions are administrative content, with their own model permissions.
 Do not grant end-user roles catalog mutation permissions or expose generic
-content API CRUD. Do not register GraphQL content-type exposure. Public routes
-are explicitly anonymous read-only handlers; tokens do not widen their output.
+content API CRUD. Do not expose commerce models through GraphQL: if the optional
+host GraphQL plugin is enabled, explicitly disable Shadow CRUD for all four UIDs
+before schema generation via the native extension service. No GraphQL dependency
+is required. Public routes are explicitly anonymous read-only handlers; tokens do
+not widen their output.
 
 Direct raw SQL/Query Engine writes, imports/restores and arbitrary host plugins
 are not supported commerce mutation interfaces. An application extending the
@@ -35,21 +38,30 @@ uses ordinary relation, scalar, enumeration and JSON inputs. Category-specific
 configuration changes data/definitions, not application code. JSON input is the
 minimum scoped editing experience; no custom attribute form is included.
 
-Every create produces a draft. Saving an incomplete draft is allowed, but invalid
-supplied data is rejected. First publication is a separate explicit operation;
-combined create/publish is rejected. Publishing validates complete merged values.
-An update that explicitly publishes must have publication authorization and pass
-the same guard. Draft edits retain the old published snapshot. Unpublish changes
-public eligibility immediately for requests observing the committed state.
+Ordinary creates of Category, Product and Variant produce drafts; definitions
+are immediately effective. Saving an incomplete draft is allowed, but invalid
+supplied data is rejected. First publication requires explicit authorization and
+complete merged values. Reject direct Document Service create with published
+status. Native Content Manager may create or update a draft and publish it in
+one explicitly authorized Publish request, with native permission checks and a
+single transaction. Native ordinary create/update routes force draft status;
+trusted backend Document Service publication is subject to the same completeness
+guard and must not be exposed as an unauthorized administrative route. Draft
+edits retain the old published snapshot. Unpublish changes public eligibility
+immediately for requests observing the committed state.
 
 Product.category and Variant.product are the owning parent selectors. Native
 Category.products and Product.variants inverse fields are read-only in Content
 Manager, and caller-authored inverse edits are rejected by the server. Reject
 changing a parent's logical identity while the child has a published snapshot;
 unpublish the child before a validated reassignment and explicit republication.
-Missing or disconnected logical parents are invalid even in drafts. Definition changes and all
-relationship operations validate affected draft and published data; a failure
-cannot silently detach children, drop attributes or alter retained values.
+Missing or disconnected logical parents are invalid even in drafts. Resolve native
+relation payloads to their logical target under the lock; unchanged inverse
+echoes are permitted, conflicting targets or actual inverse edits are rejected.
+Definitions must retain a draft-category anchor while remaining immediately
+effective. Definition changes and all relationship operations validate affected
+draft and published data; a failure cannot silently detach children, drop
+attributes or alter retained values.
 Use optional definition → fill existing values → require definition when adding
 a required category attribute. Product/variant definitions may be configured
 before their records exist. A product can be saved before its first variant.
@@ -65,9 +77,10 @@ associations and values within the same transaction.
 
 Clone, discard changes, delete and native bulk actions enter the same transaction
 and integrity boundary as ordinary CRUD/publication. A copied variant cannot
-reuse another logical variant's SKU. Bulk actions may report per-document
-success/failure; rejected document operations leave their existing data unchanged.
-No atomicity promise is made for an entire multi-document bulk selection.
+reuse another logical variant's SKU. Reject discard if it would erase a retained
+logical parent association. Keep native bulk delete/publish/unpublish atomicity:
+the authorized selected operations execute sequentially within their existing
+transaction; a guarded failure rolls back the batch, without partial success.
 
 ## Validation errors
 
@@ -92,7 +105,11 @@ Each supported mutation obtains the exclusive catalog advisory transaction lock
 before validation reads. Check all snapshots of other logical documents for SKU
 ownership. Check definition changes and deletion/reparent candidates against every
 affected stored snapshot. Execute native operation and affected postcondition
-checks in the same outer transaction. Throw failures through rollback.
+checks in the same transaction. When already inside a transaction, use a savepoint around
+the whole guarded operation after acquiring the lock; the native repository
+savepoint alone does not undo middleware postcondition failures. Propagate errors,
+keep the lock through outermost completion, and never permit a failed guarded
+operation's changes to survive even if an enclosing trusted caller catches it.
 Native transaction/middleware coverage must be demonstrated for every enabled
 bulk/lifecycle path on the pinned version; unit mocks cannot establish it.
 

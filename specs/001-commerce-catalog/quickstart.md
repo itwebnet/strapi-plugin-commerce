@@ -89,8 +89,10 @@ cd "$validation_root/host"
 npm install "$artifact_dir/$package_file"
 ```
 
-The host must discover the plugin through its SDK package metadata/exports. No
-category-specific code or copied server models should be needed. Protect generated
+The host must discover the plugin through its SDK package metadata/exports. Before
+startup, verify the actual installed Strapi version is exactly 5.67.0 and record
+the PostgreSQL version and READ COMMITTED isolation target; stop on mismatch.
+No category-specific code or copied server models should be needed. Protect generated
 host secrets and exclude them from evidence/commits; do not print `.env`. Record
 tarball hash, source SHA and installed package versions, not secret values.
 
@@ -168,16 +170,16 @@ Capture the relevant synthetic state before and after each rejected operation.
 | Exact money | Save/publish/read `9007199254740993.01`, `0.001` and `0` | Exact digits retained through admin, storage and public API; no rounding |
 | Attribute types | Wrong type/unknown key/missing required publication value; zero/false required values | Invalid values rejected, zero/false accepted, no coercion |
 | Definition integrity | Change type/key/level/category/requiredness or remove referenced definition while values exist in either snapshot | Invalidating operation rejected atomically; safe optional unreferenced edit/delete accepted |
-| Relations/deletion | Delete referenced category/product, disconnect mandatory parent, edit inverse collections, reparent a published child, remove last variant of retained published product | Rejected with valid graph unchanged; unpublish/reparent/republish with conforming values and unreferenced removals work |
-| Publication | New draft, incomplete publish, complete publish, draft edit after publication, republish/discard/clone, status-bearing update, bulk native actions | Correct state transitions and per-document rollback; cloned duplicate SKU rejected |
-| Whole-chain visibility | Unpublish category/product/last variant; republish valid parent; keep sibling drafts and unpublished child edits; query list/detail/nested data | Descendants hidden while parent unpublished; native links restored to previously published children on parent republish without publishing child draft content; no leaks |
+| Relations/deletion | Delete referenced category/product, disconnect mandatory parent, send conflicting to-one targets, edit inverse collections, reparent a published child, remove or clear last complete stored variant of retained published product | Rejected with valid graph unchanged; unchanged inverse echoes, unpublish/reparent/republish with conforming values and unreferenced removals work |
+| Publication | Ordinary draft create; explicit native create/save-and-publish; direct published-status create; incomplete publish, draft edit after publication, republish/discard/clone, status-bearing update, mixed valid/invalid native bulk actions | Correct state transitions; ordinary creates stay draft; explicit authorized native Publish is atomic, direct published-status create rejected; cloned duplicate SKU rejected; guard failure rolls back native transaction/batch |
+| Whole-chain visibility | Create/edit definitions against draft and published categories; unpublish category/product/last variant; attempt discard that would erase a retained parent; republish valid parent; keep sibling drafts and unpublished child edits; query list/detail/nested data | Definition draft anchor retained; invalid discard rejected; descendants hidden while parent unpublished; native links restored to previously published children on parent republish without publishing child draft content; no leaks |
 | Zero stock | Change a published variant to stock zero through explicit valid republication | Still public, unavailable; visibility independent of stock |
 | Permissions | Anonymous, authenticated end-user and read-only admin attempt create/update/delete/publish/definition edits | Denied, unchanged state; authorized operation still usable |
-| Public surface | Try arbitrary populate/fields/filter/status, generic content API CRUD and direct variant/definition reads | No hidden data/write route; invalid public query is 400 |
+| Public surface | Try arbitrary populate/fields/filter/status, generic content API CRUD and direct variant/definition reads; if optional GraphQL is installed, inspect generated schema | No hidden data/write route or generated commerce GraphQL exposure; invalid public query is 400 |
 | SKU snapshots | Different draft/published SKU, competing variant reuse, unpublish/discard/republish/delete | Logical owner rule from data model, no premature release |
 | Concurrent mutations | Two requests save same absent SKU; definition edit vs value save; parent delete vs child create/reparent | At most one conflicting state commits; loser rolls back with useful error |
 | Concurrent public read | Read during unpublish/definition mutation using separate requests/connections | Coherent eligible response; no mixed-snapshot leakage or unchecked fallback |
-| Failure rollback | Prepared check causes native persistence/postcondition failure in a mutation | Prior valid values/relations retained; lock released, subsequent operation usable |
+| Failure rollback | Prepared check causes native persistence/postcondition failure in a mutation, including a nested operation whose failure is caught by a trusted outer transaction | Prior valid values/relations retained even if the outer caller commits after catching the guard error; lock retained until outermost end, then released and subsequent operation usable |
 
 Concurrent/rollback checks require a real PostgreSQL host and prepared harness;
 Codex must not execute them. The later IMPLEMENT artifacts must provide the

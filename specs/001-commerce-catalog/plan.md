@@ -101,28 +101,47 @@ also rejected on the server. No custom relationship restoration is proposed.
 
 ### Authoritative mutation boundary
 
-Register UID-scoped Document Service middleware. For each catalog mutation, open
-an outer `strapi.db.transaction`, lock before reading validation state, validate
-the merged candidate, invoke the native operation and verify affected
-postconditions before commit. Throw on failure so all changes roll back.
+Register UID-scoped Document Service middleware. Each catalog mutation joins or
+opens a native `strapi.db.transaction` and acquires the exclusive lock before
+reading validation state. Within that transaction validate the merged candidate,
+invoke the native operation and verify affected postconditions. If a transaction
+already exists, enclose the entire guarded operation (not only the native write)
+in `strapi.db.savepoint` after acquiring the lock: nested transactions do not roll
+back independently, and the repository's own savepoint does not cover subsequent
+middleware checks. Propagate any failure; keep the lock until the outermost
+transaction ends. Use the same transaction connection for lock SQL and validation.
+
 Cover create/update, clone, publish/unpublish, discardDraft and delete, including
 publication through `update({status: 'published'})` and enabled bulk action paths.
-Initial creation always yields a draft; combined create-and-publish is rejected
-so first publication is a separate explicit action. Variant clone needs a new
+Ordinary Category/Product/Variant creates yield drafts; reject a Document Service
+create with published status. Native Content Manager's explicitly authorized
+Publish action may create/save a draft then publish it in one request/transaction;
+either the complete action succeeds or the transaction rolls back. Attribute
+definitions are immediately effective, not draftable. Variant clone needs a new
 SKU or is rejected. No mutating path may silently bypass the guard.
 
 Validate supplied data even on drafts; only missing completeness fields are
-permitted. Publication requires a published parent to avoid native omission of
-an unpublished target. Product publication needs a complete stored variant,
+permitted. Resolve native relation payloads (including connect/disconnect/set and
+entry or document IDs) to prospective logical parent identities under the lock.
+Reject conflicting targets rather than allowing native to-one normalization to
+discard an input; unchanged inverse data from native UI is not a mutation.
+AttributeDefinition.category must retain a draft-category anchor regardless of
+the category's publication; any native links to both snapshots identify the same
+logical category. Publication requires a published parent to avoid native
+omission of an unpublished target. Product publication needs a complete stored variant,
 which may be a draft; public visibility additionally needs a published variant.
 Reject parent reassignment while the child has a published snapshot; use
 unpublish → validated reassignment → explicit publication. Check affected draft
 and published snapshots, including native inverse updates during parent publication.
-Definition/reparent/delete validation uses the prospective graph.
-Bulk administration promises atomicity per document operation, not per selection.
-Unsupported direct SQL/Query Engine writes, database restore and arbitrary host
-plugins are outside this supported write boundary and must not manage catalog
-data. Native transaction support is documented experimental: pin and validate it.
+Definition/reparent/delete validation uses the prospective graph. Reject any
+operation that would remove the last complete stored variant of a retained
+published product. Preserve native Content Manager bulk delete/publish/unpublish
+transaction semantics: the selected operations run sequentially within one
+transaction and a guarded failure rolls back the batch. Do not invent a partial
+success protocol. Unsupported direct SQL/Query Engine writes, database restore
+and arbitrary host plugins are outside this supported write boundary and must
+not manage catalog data. Native transaction support is documented experimental:
+pin and validate it.
 
 ### PostgreSQL transaction locking proposal
 
@@ -130,10 +149,13 @@ Transactions alone do not serialize validation followed by a write; native draft
 unique validation does not reserve a SKU. Proposed minimum: one database-local
 transaction advisory lock, reserved pair `(1668246893, 1)` for `commerce/catalog`.
 Every supported catalog mutation obtains the exclusive lock before reading
-validation state and holds it through commit/rollback. Public multi-query reads
-obtain the shared counterpart until the response is assembled. All nested work
-reuses the transaction/connection and executes sequentially; failure returns an
-error, never an unchecked save.
+validation state and holds it through outermost commit/rollback. Public multi-query
+reads obtain the shared counterpart until the response is assembled. Use the
+initial PostgreSQL READ COMMITTED isolation so validation reads taken after
+waiting for the lock see the preceding commit. Plugin-owned nested work reuses
+the transaction/connection and executes sequentially; retain native Strapi
+behavior and validate its actual paths. Failure returns an error, never an
+unchecked save.
 
 This covers concurrent SKU ownership, definition/value edits and reference/delete
 races across Strapi processes sharing the database. Shared read locking avoids a
@@ -161,9 +183,12 @@ leave the prior published snapshot intact until republication.
 Project explicit public DTOs and apply model-appropriate Strapi output sanitization;
 never return unrestricted Document Service results. Accept only pagination query
 parameters, rejecting client status/populate/fields. No generic content API CRUD,
-definition API or GraphQL exposure. Management uses standard Content Manager
-routes and operation-specific RBAC; end-user authentication/API tokens confer no
-administrator authority. See [administration contract](./contracts/administration.md).
+definition API or GraphQL exposure. If the optional Strapi GraphQL plugin is
+already present, disable Shadow CRUD for all four commerce UIDs through its
+native extension service before schema generation; absence of registered custom
+GraphQL resolvers alone does not prevent generated ones. Do not add a GraphQL
+dependency. Management uses standard Content Manager routes and operation-specific
+RBAC; end-user authentication/API tokens confer no administrator authority. See [administration contract](./contracts/administration.md).
 
 ## Project Structure
 
@@ -220,7 +245,7 @@ Current repository has no package manifest, runtime or reusable implementation.
 | FR-008, FR-013 | OpenAPI GETs and error envelope | Owner: list/detail/empty/404 contract checks |
 | FR-009 | Content Manager RBAC, no content API mutations | Owner: anonymous, end-user and insufficient-admin denials |
 | FR-010, FR-015 | unified eligibility, public projection/read transaction | Unit: predicates/DTOs; Owner: list/detail/relations, zero stock, parent unpublish, concurrent read/write |
-| FR-012 | owning relations and prospective graph | Unit: delete/reparent decisions; Owner: atomic delete/reassignment races |
+| FR-012 | owning relations and prospective graph | Unit: delete/reparent decisions; Owner: atomic delete/reassignment races, native relation payloads and retained definition anchors |
 
 Codex prepares later tests and may execute only isolated unit and permitted source
 checks during IMPLEMENT. Architect independently reviews exact remote source
