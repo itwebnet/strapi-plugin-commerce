@@ -3,7 +3,7 @@ export default {
   collectionName: 'commerce_attribute_definitions',
   info: { singularName: 'attribute-definition', pluralName: 'attribute-definitions', displayName: 'Attribute Definition' },
   options: { draftAndPublish: false },
-  config: { settings: { relationOpenMode: 'page' } },
+  config: { settings: { bulkable: true, filterable: true, searchable: true, pageSize: 10, relationOpenMode: 'page' } },
   pluginOptions: { 'content-manager': { visible: true }, 'content-type-builder': { visible: false } },
   attributes: {
     category: { type: 'relation', relation: 'manyToOne', target: 'plugin::commerce.category', required: true },

@@ -12,3 +12,10 @@ test('SDK server entry exposes wrapped native schemas and the named catalog cont
   assert.equal(typeof controller.listProducts, 'function');
   assert.equal(typeof controller.getProduct, 'function');
 });
+
+// Strapi 5.67.0 validates all four required settings when a custom settings object is provided.
+test('Commerce relation navigation supplies the complete required native settings', () => {
+  for (const { schema } of Object.values(plugin.contentTypes)) {
+    assert.deepEqual(schema.config.settings, { bulkable: true, filterable: true, searchable: true, pageSize: 10, relationOpenMode: 'page' });
+  }
+});
