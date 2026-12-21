@@ -11,6 +11,10 @@ import { withCatalogTransaction } from './catalog-transaction';
 
 type StrapiLike = {
   documents: ((uid: string) => any) & { use: (middleware: (context: any, next: () => Promise<any>) => Promise<any>) => void };
+  plugin: (name: string) => { service: (name: string) => { create: (args: { userAbility: unknown; model: string }) => {
+    can: (action: string, entity?: unknown, field?: string) => boolean;
+    sanitizeOutput: (entity: unknown, options?: { action?: string }) => Promise<Record<string, unknown>>;
+  } } };
   db: any;
   contentTypes: Record<string, any>;
   dirs: { app: { root: string } };
@@ -34,6 +38,12 @@ async function sequential<T, R>(items: readonly T[], callback: (item: T) => Prom
   const result: R[] = [];
   for (const item of items) result.push(await callback(item));
   return result;
+}
+
+function referencedErrors(errors: CatalogErrorItem[], uid: string, row: any, field = 'attributes'): CatalogErrorItem[] {
+  if (typeof row?.documentId !== 'string') return errors;
+  const status = row.publishedAt ? 'published' as const : 'draft' as const;
+  return errors.map((error) => ({ ...error, references: [{ uid, documentId: row.documentId, field, status }] }));
 }
 
 async function findAll(strapi: StrapiLike, uid: string, params: Record<string, unknown> = {}): Promise<any[]> {
@@ -213,7 +223,8 @@ async function validateRetainedVariantState(strapi: StrapiLike, affectedProductI
     if (!categoryId) throw await createHostValidationError(strapi.dirs.app.root, [issue('category', 'Retained published product has no logical category.', 'RELATIONSHIP_CONFLICT')]);
     const definitions = await definitionsFor(strapi, categoryId);
     if (!(await productHasCompleteVariant(strapi, productId, categoryId, definitions, replacement, excludedIds))) {
-      throw await createHostValidationError(strapi.dirs.app.root, [issue('variants', 'A retained published product must keep a complete stored variant.', 'INCOMPLETE_PUBLICATION')]);
+      throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('variants', 'A retained published product must keep a complete stored variant.', 'INCOMPLETE_PUBLICATION'),
+        references: [{ uid: UIDS.product, documentId: productId, field: 'variants', status: 'published' }] }]);
     }
   }
 }
@@ -256,7 +267,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
     const categoryId = parent.target;
     if (!categoryId) errors.push(issue('category', 'A logical category is required.', 'RELATIONSHIP_CONFLICT'));
     if (typeof candidate.key !== 'string' || typeof candidate.level !== 'string' || typeof candidate.valueType !== 'string' || typeof candidate.required !== 'boolean') {
-      errors.push(issue('definition', 'All definition fields must have their declared type.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
+      errors.push(issue('valueType', 'All definition fields must have their declared type.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
     } else if (categoryId) {
       const definitions = await definitionRows(strapi);
       const typed = { documentId: clone ? undefined : documentId, categoryId, key: candidate.key, level: candidate.level,
@@ -276,12 +287,14 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
       if (!clone && current && (current.key !== candidate.key || current.level !== candidate.level || relationDocumentId(current.category) !== categoryId)) {
         const oldIndexes = current.level === 'category' ? [categoriesDraft, categoriesPublished]
           : current.level === 'product' ? [productsDraft, productsPublished] : [variantsDraft, variantsPublished];
-        const oldReferenced = oldIndexes.flat().some((row) => {
+        const oldReferenced = oldIndexes.flat().filter((row) => {
           const rowCategory = current.level === 'category' ? row.documentId : current.level === 'product'
             ? row.category?.documentId : row.product?.category?.documentId;
           return rowCategory === relationDocumentId(current.category) && row.attributes && Object.hasOwn(row.attributes, current.key);
         });
-        if (oldReferenced) errors.push(issue('key', 'Cannot change a referenced definition identity.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
+        if (oldReferenced.length) errors.push({ ...issue('key', 'Cannot change a referenced definition identity.', 'ATTRIBUTE_DEFINITION_CONFLICT'),
+          references: oldReferenced.map((row) => ({ uid: candidate.level === 'category' ? UIDS.category : candidate.level === 'product' ? UIDS.product : UIDS.variant,
+            documentId: row.documentId, field: 'attributes', status: row.publishedAt ? 'published' as const : 'draft' as const })) });
       }
       errors.push(...validateDefinitionSave(typed, definitions, affected));
     }
@@ -298,7 +311,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
         const descendants = (await sequential(['draft', 'published'] as const, (version) => logicalRows(strapi, UIDS.variant, version)))
           .flat().filter((variant) => variant.product?.documentId === documentId);
         for (const variant of descendants) {
-          errors.push(...validateAttributeMap(variant.attributes, definitions, categoryId, 'variant', Boolean(variant.publishedAt)));
+          errors.push(...referencedErrors(validateAttributeMap(variant.attributes, definitions, categoryId, 'variant', Boolean(variant.publishedAt)), UIDS.variant, variant));
         }
       }
       const publishedCategory = publish ? await strapi.documents(UIDS.category).findOne({ documentId: categoryId, status: 'published' }) : undefined;
@@ -325,7 +338,11 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
       const [drafts, published] = [await allRows(strapi, UIDS.variant, 'draft'), await allRows(strapi, UIDS.variant, 'published')];
       const owners = [...drafts, ...published].map((row) => ({ documentId: row.documentId, sku: row.sku })).filter((row) => typeof row.sku === 'string');
       const conflict = findSkuConflict({ documentId: clone ? '__new__' : documentId ?? '__new__', sku: candidate.sku }, owners);
-      if (conflict) errors.push(issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'));
+      if (conflict) {
+        const owner = [...drafts, ...published].find((row) => row.documentId === conflict.documentId);
+        errors.push({ ...issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'),
+          references: owner ? [{ uid: UIDS.variant, documentId: owner.documentId, field: 'sku', status: owner.publishedAt ? 'published' : 'draft' }] : undefined });
+      }
     }
     if (uid === UIDS.variant) errors.push(...validateCommercial(candidate, publish));
     if (categoryId) {
@@ -348,9 +365,11 @@ async function validateDelete(strapi: StrapiLike, uid: string, documentId: strin
     const dependents = await sequential(['draft', 'published'] as const, async (status) =>
       (await logicalRows(strapi, childUid, status)).filter((row) => row[field]?.documentId === documentId));
     const definitions = uid === UIDS.category ? await findAll(strapi, UIDS.definition, { filters: { category: { documentId } } }) : [];
-    if (dependents.flat().length || definitions.length) throw await createHostValidationError(strapi.dirs.app.root, [
-      issue('documentId', 'Referenced catalog records cannot be deleted.', 'RELATIONSHIP_CONFLICT'),
-    ]);
+    if (dependents.flat().length || definitions.length) {
+      const references: CatalogErrorItem['references'] = dependents.flat().map((row) => ({ uid: childUid, documentId: row.documentId, field, status: row.publishedAt ? 'published' as const : 'draft' as const }));
+      references?.push(...definitions.map((row) => ({ uid: UIDS.definition, documentId: row.documentId, field: 'category' })));
+      throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('documentId', 'Referenced catalog records cannot be deleted.', 'RELATIONSHIP_CONFLICT'), references }]);
+    }
   }
   if (uid === UIDS.definition) {
     const definition = await strapi.documents(UIDS.definition).findOne({ documentId, populate: { category: true } });
@@ -364,10 +383,13 @@ async function validateDelete(strapi: StrapiLike, uid: string, documentId: strin
       ? [graphs[2], graphs[3]] : [graphs[4], graphs[5]];
     const maps = selected.flat().filter((row) => (definition.level === 'category' ? row.documentId : definition.level === 'product'
       ? row.category?.documentId : row.product?.category?.documentId) === definition.category?.documentId)
-      .map((row) => ({ documentId: row.documentId, attributes: row.attributes }));
+      .map((row) => ({ documentId: row.documentId, attributes: row.attributes, uid: definition.level === 'category' ? UIDS.category : definition.level === 'product' ? UIDS.product : UIDS.variant,
+        status: row.publishedAt ? 'published' as const : 'draft' as const }));
     const errors = validateDefinitionDelete({ categoryId: definition.category?.documentId, key: definition.key,
       level: definition.level, valueType: definition.valueType, required: definition.required }, maps);
-    if (errors.length) throw await createHostValidationError(strapi.dirs.app.root, errors);
+    if (errors.length) throw await createHostValidationError(strapi.dirs.app.root, errors.map((error) => ({ ...error,
+      references: maps.filter((row) => row.attributes && typeof row.attributes === 'object' && Object.hasOwn(row.attributes, definition.key))
+        .map((row) => ({ uid: row.uid!, documentId: row.documentId, field: 'attributes', status: row.status })) })));
   }
   if (uid === UIDS.variant) {
     const selected = (await sequential(['draft', 'published'] as const, (status) => logicalRows(strapi, UIDS.variant, status)))
@@ -413,17 +435,20 @@ async function validateDiscard(strapi: StrapiLike, uid: string, documentId: stri
 async function validatePostcondition(strapi: StrapiLike, uid: string, action: string, documentId: string): Promise<void> {
   if (action === 'delete') {
     const remaining = await strapi.documents(uid).findOne({ documentId });
-    if (remaining) throw await createHostValidationError(strapi.dirs.app.root, [issue('documentId', 'Delete postcondition failed; document still exists.', 'RELATIONSHIP_CONFLICT')]);
+    if (remaining) throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('documentId', 'Delete postcondition failed; document still exists.', 'RELATIONSHIP_CONFLICT'),
+      references: [{ uid, documentId, field: 'documentId' }] }]);
     return;
   }
   if (action === 'unpublish') {
     const stillPublished = await strapi.documents(uid).findOne({ documentId, status: 'published' });
-    if (stillPublished) throw await createHostValidationError(strapi.dirs.app.root, [issue('status', 'Unpublish postcondition failed.', 'RELATIONSHIP_CONFLICT')]);
+    if (stillPublished) throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('status', 'Unpublish postcondition failed.', 'RELATIONSHIP_CONFLICT'),
+      references: [{ uid, documentId, field: 'status', status: 'published' }] }]);
   }
   const status = action === 'publish' ? 'published' : 'draft';
   const saved = await strapi.documents(uid).findOne({ documentId, ...(uid === UIDS.definition ? {} : { status }),
     populate: populateFor(uid) });
-  if (!saved) throw await createHostValidationError(strapi.dirs.app.root, [issue('documentId', 'Native operation did not preserve the expected document snapshot.', 'RELATIONSHIP_CONFLICT')]);
+  if (!saved) throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('documentId', 'Native operation did not preserve the expected document snapshot.', 'RELATIONSHIP_CONFLICT'),
+    references: [{ uid, documentId, field: 'documentId', ...(status === 'published' ? { status: 'published' as const } : { status: 'draft' as const }) }] }]);
   const parent = uid === UIDS.product ? saved.category : uid === UIDS.variant ? saved.product : uid === UIDS.definition ? saved.category : undefined;
   if ((uid === UIDS.product || uid === UIDS.variant || uid === UIDS.definition) && !parent?.documentId) {
     throw await createHostValidationError(strapi.dirs.app.root, [issue(uid === UIDS.product ? 'category' : uid === UIDS.variant ? 'product' : 'category', 'Native operation lost its required logical parent.', 'RELATIONSHIP_CONFLICT')]);
@@ -462,6 +487,19 @@ function anchorMap(graph: CatalogGraph): Map<string, string | undefined> {
   return anchors;
 }
 
+function graphReference(graph: CatalogGraph, key: string): CatalogErrorItem['references'] {
+  const uid = Object.values(UIDS).find((candidate) => key.startsWith(`${candidate}:`));
+  if (!uid) return undefined;
+  const documentId = key.slice(uid.length + 1);
+  const rows = uid === UIDS.category ? [...graph.categories, ...graph.publishedCategories]
+    : uid === UIDS.product ? [...graph.products, ...graph.publishedProducts]
+      : uid === UIDS.variant ? [...graph.variants, ...graph.publishedVariants] : graph.definitions;
+  const row = rows.find((item) => item.documentId === documentId);
+  if (!row) return undefined;
+  const field = uid === UIDS.product ? 'category' : uid === UIDS.variant ? 'product' : uid === UIDS.definition ? 'category' : 'documentId';
+  return [{ uid, documentId, field, ...(row.publishedAt ? { status: 'published' as const } : { status: 'draft' as const }) }];
+}
+
 async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, after: CatalogGraph, uid: string, action: string,
   ids: string[]): Promise<void> {
   const errors: CatalogErrorItem[] = [];
@@ -471,12 +509,14 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
   for (const [key, parent] of previous) {
     if (action.startsWith('delete') && allowed.has(key)) continue;
     if (!current.has(key) || (current.get(key) !== parent && !(action === 'update' && allowed.has(key)))) {
-      errors.push(issue('parent', 'Native operation changed or removed an unrelated retained logical association.', 'RELATIONSHIP_CONFLICT'));
+      errors.push({ ...issue('attributes', 'Native operation changed or removed an unrelated retained logical association.', 'RELATIONSHIP_CONFLICT'),
+        references: graphReference(after, key) ?? graphReference(before, key) });
     }
   }
   for (const key of current.keys()) {
     if (!previous.has(key) && !((action === 'create' || action === 'clone') && allowed.has(key))) {
-      errors.push(issue('documentId', 'Native operation created an unexpected logical document.', 'RELATIONSHIP_CONFLICT'));
+      errors.push({ ...issue('documentId', 'Native operation created an unexpected logical document.', 'RELATIONSHIP_CONFLICT'),
+        references: graphReference(after, key) });
     }
   }
 
@@ -491,7 +531,8 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
     const categoryId = relationDocumentId(row.category);
     const draft = categoryId ? categories.get(categoryId) : undefined;
     if (!draft) {
-      errors.push(issue('category', 'Attribute definition lost its logical category draft.', 'RELATIONSHIP_CONFLICT'));
+      errors.push({ ...issue('category', 'Attribute definition lost its logical category draft.', 'RELATIONSHIP_CONFLICT'),
+        references: [{ uid: UIDS.definition, documentId: row.documentId, field: 'category' }] });
       continue;
     }
     // A non-D&P definition may have both physical targets. A populated
@@ -500,16 +541,17 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
       const anchor = await strapi.db.query(UIDS.definition).findOne({
         where: { id: row.id, category: { id: draft.id } }, select: ['id'],
       });
-      if (!anchor) errors.push(issue('category', 'Attribute definition lost its category draft anchor.', 'RELATIONSHIP_CONFLICT'));
+      if (!anchor) errors.push({ ...issue('category', 'Attribute definition lost its category draft anchor.', 'RELATIONSHIP_CONFLICT'),
+        references: [{ uid: UIDS.definition, documentId: row.documentId, field: 'category' }] });
     }
     definitions.push({ documentId: row.documentId, categoryId: categoryId!, key: row.key,
       level: row.level, valueType: row.valueType, required: row.required, displayName: row.displayName, allowedValues: row.allowedValues });
   }
   const draftName = (row: any) => row.name === null ? { ...row, name: undefined } : row;
-  for (const row of after.categories) errors.push(...validateCategory(draftName(row), definitions, row.documentId, false));
+  for (const row of after.categories) errors.push(...referencedErrors(validateCategory(draftName(row), definitions, row.documentId, false), UIDS.category, row));
   for (const row of after.publishedCategories) {
     if (!categories.has(row.documentId)) errors.push(issue('documentId', 'Published category lost its draft.', 'RELATIONSHIP_CONFLICT'));
-    errors.push(...validateCategory(row, definitions, row.documentId, true));
+    errors.push(...referencedErrors(validateCategory(row, definitions, row.documentId, true), UIDS.category, row));
   }
   const completeByProduct = new Map<string, { documentId: string; complete: boolean }[]>();
   const skuOwners = new Map<string, string>();
@@ -527,7 +569,7 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
       if (expectedParent ? row.product?.id !== expectedParent.id || row.product?.documentId !== parentId : Boolean(row.product)) {
         errors.push(issue('product', 'Native variant relation does not match its retained parent snapshot.', 'RELATIONSHIP_CONFLICT'));
       }
-      errors.push(...validateVariant(row, [], definitions, categoryId, published));
+      errors.push(...referencedErrors(validateVariant(row, [], definitions, categoryId, published), UIDS.variant, row));
       if (typeof row.sku === 'string') {
         const owner = skuOwners.get(row.sku);
         if (owner && owner !== row.documentId) errors.push(issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'));
@@ -552,8 +594,8 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
       if (expectedParent ? row.category?.id !== expectedParent.id || row.category?.documentId !== categoryId : Boolean(row.category)) {
         errors.push(issue('category', 'Native product relation does not match its retained parent snapshot.', 'RELATIONSHIP_CONFLICT'));
       }
-      errors.push(...validateProduct({ ...(published ? row : draftName(row)), variants: completeByProduct.get(row.documentId) ?? [] },
-        [], definitions, categoryId, published));
+      errors.push(...referencedErrors(validateProduct({ ...(published ? row : draftName(row)), variants: completeByProduct.get(row.documentId) ?? [] },
+        [], definitions, categoryId, published), UIDS.product, row));
     }
   }
   if (errors.length) throw await createHostValidationError(strapi.dirs.app.root, errors);

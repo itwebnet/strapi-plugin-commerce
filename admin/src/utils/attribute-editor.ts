@@ -2,6 +2,13 @@ export type AttributeScalar = string | number | boolean;
 export type AttributeKind = 'string' | 'integer' | 'number' | 'boolean';
 export type ParseResult = { valid: true; value: AttributeScalar } | { valid: false };
 
+export function scalarCompatible(type: AttributeKind, value: unknown): value is AttributeScalar {
+  if (type === 'string') return typeof value === 'string';
+  if (type === 'boolean') return typeof value === 'boolean';
+  if (type === 'integer') return typeof value === 'number' && Number.isSafeInteger(value);
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 export function parseScalar(type: AttributeKind, raw: string): ParseResult {
   if (type === 'string') return { valid: true, value: raw };
   if (type === 'boolean') return raw === 'true' ? { valid: true, value: true } : raw === 'false' ? { valid: true, value: false } : { valid: false };
@@ -45,6 +52,26 @@ export function errorText(error: unknown): string {
   const record = error as Record<string, unknown>;
   if (typeof record.message === 'string') return record.message;
   return Object.values(record).map(errorText).filter(Boolean).join('; ');
+}
+
+export function nestedErrorText(error: unknown, key: string | number): string {
+  if (typeof error === 'string') return error;
+  if (Array.isArray(error)) return errorText(error[key as number]);
+  if (!error || typeof error !== 'object') return '';
+  const nested = (error as Record<string | number, unknown>)[key];
+  return errorText(nested);
+}
+
+export function removeListItem<T>(values: readonly T[], index: number): T[] {
+  return values.filter((_, position) => position !== index);
+}
+
+export function removeRawListInput(inputs: Record<number, string>, removedIndex: number): Record<number, string> {
+  return Object.fromEntries(Object.entries(inputs).flatMap(([rawIndex, value]) => {
+    const index = Number(rawIndex);
+    if (index === removedIndex) return [];
+    return [[index > removedIndex ? index - 1 : index, value]];
+  }));
 }
 
 export type ParentScope = { categoryId?: string; level: 'category' | 'product' | 'variant' };

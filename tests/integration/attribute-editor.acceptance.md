@@ -6,7 +6,12 @@ unit/source checks for that SHA, and approval to VALIDATE. Use the existing
 Feature 001 disposable-host guide and `owner-host.ts` guards. Never use ABS or
 production data. Set `APPROVED_SHA`, package artifact path and SHA-256, loopback
 host, and disposable `commerce_validation_*` PostgreSQL database exactly as
-required by that guide. Do not print credentials, tokens, cookies, or `.env`.
+required by that guide. The executable V2–V12 guard additionally requires
+`COMMERCE_HOST_PID`; it verifies that the live process cwd resolves to the
+guarded host, its executable is Node 22.23.4, its effective loopback PostgreSQL
+database matches `COMMERCE_DATABASE_NAME`, the installed package files match
+the artifact hash, and `/_health` responds. Do not print credentials, tokens,
+cookies, process environment, or `.env`.
 
 Compile without executing these files:
 
@@ -29,9 +34,9 @@ retain before/after screenshots or redacted response assertions without secrets.
 | V7 | Change only displayName, then attempt referenced key/type/list/requiredness changes and definition removal with compatible and incompatible stored draft/published values. | Name-only edit preserves keys/maps/public DTO; compatible changes retain values; incompatible changes reject without mutation. |
 | V8 | Reassign a product category and variant product with compatible and incompatible descendant draft/published values. Try published-child reparent before and after unpublish. | Existing unpublish prerequisite and last-complete-variant rules hold; incompatible candidates roll back and retain all values/relations. |
 | V9 | Use roles with definition/entity/field read and edit permissions, including conditional read access. Attempt parent detail, list, edit and direct HTTP operations. | Denied writes remain unchanged; hidden rows/fields/labels/conflict details and counts are not disclosed; accessible errors are actionable. |
-| V10 | Exercise draft edit, publish, unpublish, discard, clone, delete and native bulk actions with listed values and requiredness. | Feature 001 lifecycle, snapshots, rollback and transaction ordering remain intact; no bulk bypass. |
-| V11 | Against disposable PostgreSQL 17/READ COMMITTED, race a definition/list edit with a catalog write using independent connections; test a nested caught failure. | Existing advisory lock/savepoint serialization and rollback hold; record exact DB/version and redacted command output. |
-| V12 | Compare anonymous public category/product/detail DTOs before and after compatible definition/list/name changes, then test invalid published values. | No displayName/list metadata or other public schema change; eligibility hides invalid records; existing pricing/SKU/stock semantics remain. |
+| V10 | Exercise draft edit, publish, unpublish, discard, clone, delete and native bulk actions with listed values and requiredness. Remove an option used by a saved variant, then mix a list-invalid draft with a valid draft in native bulk publish. | Exact native reason/path is returned; list and variant data, relations, and every bulk member remain unchanged. Feature 001 lifecycle, snapshots, rollback and transaction ordering remain intact; no bulk bypass. |
+| V11 | Against disposable PostgreSQL 17/READ COMMITTED, race a definition/list edit with a catalog write using independent connections; test a nested caught failure after a list update. | Existing advisory lock/savepoint serialization and rollback hold; committed map values belong to the committed list; list, values and relations restore after nested failure. Record exact DB/version and redacted command output. |
+| V12 | Capture a synthetic public product DTO before compatible allowed-list/display-name changes, then compare the exact anonymous detail DTO after those changes and test list eligibility. | No displayName/list metadata or other public schema change; the unchanged scalar DTO matches exactly; eligibility hides invalid records; existing pricing/SKU/stock semantics remain. |
 
 For `V2`, set `COMMERCE_ATTRIBUTE_DEFINITION_IDS` to comma-separated synthetic
 definition documentIds. `V3` uses the existing product and variant IDs from the
@@ -39,11 +44,35 @@ Feature 001 guide. `V4`, `V6`, `V7`, and `V8` require
 `COMMERCE_REJECTED_ENTITY_UID`, `COMMERCE_REJECTED_ENTITY_DOCUMENT_ID`, and the
 matching `COMMERCE_V4_REJECTED_BODY_JSON`, `COMMERCE_V6_REJECTED_BODY_JSON`,
 `COMMERCE_V7_REJECTED_BODY_JSON`, or `COMMERCE_V8_REJECTED_BODY_JSON`. Each body
-must be a synthetic incompatible candidate for its scenario. `V5` requires
+must be a synthetic incompatible candidate for its scenario. Each negative
+scenario also requires `COMMERCE_<scenario>_EXPECTED_REASON` and
+`COMMERCE_<scenario>_EXPECTED_PATH_JSON`; the harness matches the native
+ValidationError reason and path exactly and compares the complete permitted
+entity plus requested relation endpoint results before and after rejection.
+Set `COMMERCE_REJECTED_RELATION_FIELDS` to the relevant comma-separated native
+relation fields (for example `category` or `product`). `V5` requires
 `COMMERCE_INCOMPLETE_DRAFT_DOCUMENT_ID` and
-`COMMERCE_V5_DRAFT_SAVE_BODY_JSON`. `V9` requires
-`COMMERCE_READONLY_ADMIN_TOKEN` and `COMMERCE_V9_DENIED_BODY_JSON`. Do not put
-credentials in any JSON body variable.
+`COMMERCE_V5_DRAFT_SAVE_BODY_JSON`, plus `COMMERCE_V5_PUBLISH_EXPECTED_REASON`
+and `COMMERCE_V5_PUBLISH_EXPECTED_PATH_JSON`. `V9` requires
+`COMMERCE_READONLY_ADMIN_TOKEN`, `COMMERCE_V9_DENIED_BODY_JSON`,
+`COMMERCE_V9_MIXED_CONFLICT_BODY_JSON`,
+`COMMERCE_V9_CONFLICT_EXPECTED_REASON`, `COMMERCE_V9_CONFLICT_EXPECTED_PATH_JSON`, a
+comma-separated `COMMERCE_V9_PROTECTED_TOKENS` list of hidden IDs/keys/values,
+and an optional readable conflict documentId. It asserts the denied write and
+mixed visible/hidden conflict both leave state unchanged, hidden tokens do not
+appear in native error output, and a readable reference remains actionable.
+`V10` requires `COMMERCE_V10_USED_LIST_DEFINITION_ID`,
+`COMMERCE_V10_USED_RECORD_UID`, `COMMERCE_V10_USED_RECORD_DOCUMENT_ID`,
+`COMMERCE_V10_REMOVE_IN_USE_OPTION_BODY_JSON`, `COMMERCE_V10_BULK_UID`, and
+`COMMERCE_V10_BULK_DOCUMENT_IDS`. It requires separate exact reason/path pairs with the prefixes
+`COMMERCE_V10_LIST` and `COMMERCE_V10_BULK`. `V11` requires definition/variant IDs,
+specifically `COMMERCE_V11_LIST_DEFINITION_DOCUMENT_ID`,
+`COMMERCE_V11_LIST_VARIANT_DOCUMENT_ID`, `COMMERCE_V11_LIST_ATTRIBUTE_KEY`,
+`COMMERCE_V11_NEXT_ALLOWED_VALUES_JSON`, and `COMMERCE_V11_NEXT_ATTRIBUTE_VALUE_JSON`;
+the record must remain compatible with the candidate list. `V12` requires
+`COMMERCE_V12_EXPECTED_PUBLIC_PRODUCT_DTO_JSON` captured before changing only
+compatible definition metadata.
+Do not put credentials in any JSON body variable.
 
 Run the guarded harness for each applicable scenario only after Architect supplies
 the exact environment commands:

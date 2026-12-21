@@ -1,11 +1,68 @@
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 function command(args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+const feature001AcceptedSource = '6e26a2b9a2b8628c7f90677c978f7f14a8bfb742';
+const feature001AcceptedArtifact = 'bb764305f100f4653bcfc4a46e6074f712e3d3edcf7386483a744190b1f4c72d';
+const packageEntries = ['package.json', 'dist/server/index.js', 'dist/server/index.mjs', 'dist/admin/index.js', 'dist/admin/index.mjs'];
+
+function artifactDigest(artifactPath: string): string {
+  return createHash('sha256').update(readFileSync(path.resolve(artifactPath))).digest('hex');
+}
+
+function assertInstalledArtifact(hostDir: string, artifactPath: string): void {
+  const hostRequire = createRequire(path.join(hostDir, 'package.json'));
+  const packageRoot = path.dirname(hostRequire.resolve('strapi-plugin-commerce/package.json'));
+  for (const entry of packageEntries) {
+    const packed = execFileSync('tar', ['-xOf', path.resolve(artifactPath), `package/${entry}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    if (!packed.equals(readFileSync(path.join(packageRoot, entry)))) throw new Error(`Installed package differs from the guarded artifact: ${entry}`);
+  }
+}
+
+function physicalTableNames(strapi: any): { names: string[]; contentTables: Record<string, string> } {
+  const names = new Set<string>();
+  const contentTables: Record<string, string> = {};
+  for (const uid of ['plugin::commerce.category', 'plugin::commerce.product', 'plugin::commerce.variant', 'plugin::commerce.attribute-definition']) {
+    const metadata = strapi.db.metadata.get(uid);
+    if (typeof metadata?.tableName !== 'string') throw new Error(`Physical table metadata is unavailable for ${uid}.`);
+    contentTables[uid] = metadata.tableName;
+    names.add(metadata.tableName);
+    for (const attribute of Object.values(metadata.attributes ?? {}) as Array<Record<string, any>>) {
+      if (typeof attribute?.joinTable?.name === 'string') names.add(attribute.joinTable.name);
+      if (typeof attribute?.joinTable?.tableName === 'string') names.add(attribute.joinTable.tableName);
+    }
+  }
+  return { names: [...names].sort(), contentTables };
+}
+
+async function capturePhysicalCatalog(strapi: any): Promise<Record<string, unknown>> {
+  const { names, contentTables } = physicalTableNames(strapi);
+  const columns = await strapi.db.connection('information_schema.columns')
+    .select('table_name', 'column_name', 'data_type', 'is_nullable', 'column_default', 'ordinal_position')
+    .where({ table_schema: 'public' }).whereIn('table_name', names).orderBy(['table_name', 'ordinal_position']);
+  const rows: Record<string, unknown[]> = {};
+  for (const tableName of names) {
+    const tableRows = await strapi.db.connection(tableName).select('*');
+    rows[tableName] = tableRows.sort((left: unknown, right: unknown) => JSON.stringify(left).localeCompare(JSON.stringify(right)));
+  }
+  return { names, contentTables, columns, rows };
+}
+
+function assertAcceptedFeature001Artifact(): { sourceSha: string; artifactPath: string; artifactSha: string } {
+  const sourceSha = process.env.COMMERCE_BASELINE_SOURCE_SHA;
+  const artifactPath = process.env.COMMERCE_BASELINE_ARTIFACT_PATH;
+  const artifactSha = process.env.COMMERCE_BASELINE_ARTIFACT_SHA256;
+  if (sourceSha !== feature001AcceptedSource || artifactSha !== feature001AcceptedArtifact || !artifactPath) {
+    throw new Error('V1 baseline must bind the accepted Feature 001 source SHA and artifact SHA-256 recorded in specs/001-commerce-catalog/tasks.md.');
+  }
+  if (artifactDigest(artifactPath) !== feature001AcceptedArtifact) throw new Error('Feature 001 baseline artifact digest does not match the accepted artifact.');
+  return { sourceSha, artifactPath: path.resolve(artifactPath), artifactSha };
 }
 
 export function assertApprovedSource(): { repo: string; sha: string } {
@@ -26,7 +83,7 @@ export function assertApprovedSource(): { repo: string; sha: string } {
   if (!artifactPath || !artifactSha || !/^[0-9a-f]{64}$/.test(artifactSha)) {
     throw new Error('Set COMMERCE_ARTIFACT_PATH and the 64-character COMMERCE_ARTIFACT_SHA256 for the installed package tarball.');
   }
-  const actualArtifactSha = createHash('sha256').update(readFileSync(path.resolve(artifactPath))).digest('hex');
+  const actualArtifactSha = artifactDigest(artifactPath);
   if (actualArtifactSha !== artifactSha) throw new Error('Package artifact SHA-256 does not match the guarded artifact identity.');
   return { repo, sha: approved };
 }
@@ -40,9 +97,50 @@ export function assertLocalOrigin(value: string): string {
   return url.origin;
 }
 
+export async function assertRunningOwnerHost(baseUrl: string): Promise<void> {
+  assertApprovedSource();
+  const origin = assertLocalOrigin(baseUrl);
+  const hostDir = process.env.COMMERCE_HOST_DIR;
+  const database = process.env.COMMERCE_DATABASE_NAME;
+  const artifactPath = process.env.COMMERCE_ARTIFACT_PATH;
+  const hostPid = process.env.COMMERCE_HOST_PID;
+  if (!hostDir || !database || !artifactPath || !hostPid || !/^\d+$/.test(hostPid)) {
+    throw new Error('Set the approved host directory, disposable database, artifact and running host PID before V2–V12.');
+  }
+  const resolvedHost = realpathSync(path.resolve(hostDir));
+  const hostRequire = createRequire(path.join(resolvedHost, 'package.json'));
+  if (hostRequire('@strapi/strapi/package.json').version !== '5.67.0') throw new Error('Running owner host must use Strapi 5.67.0.');
+  const installed = hostRequire('strapi-plugin-commerce/package.json');
+  if (installed.name !== 'strapi-plugin-commerce' || installed.version !== '0.1.0') throw new Error('Running owner host has an unexpected Commerce package identity.');
+  assertInstalledArtifact(resolvedHost, artifactPath);
+  const procRoot = `/proc/${hostPid}`;
+  if (realpathSync(path.join(procRoot, 'cwd')) !== resolvedHost) throw new Error('Running Strapi process does not belong to the guarded host directory.');
+  const executable = realpathSync(path.join(procRoot, 'exe'));
+  if (execFileSync(executable, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() !== 'v22.23.4') {
+    throw new Error('Running Strapi process is not using Node.js 22.23.4.');
+  }
+  const cmdline = readFileSync(path.join(procRoot, 'cmdline')).toString('utf8').replaceAll('\0', ' ');
+  if (!/strapi|develop/.test(cmdline)) throw new Error('Guarded PID is not a Strapi host process.');
+  const env = readFileSync(path.join(procRoot, 'environ')).toString('utf8').split('\0');
+  const envValue = (name: string) => env.find((entry) => entry.startsWith(`${name}=`))?.slice(name.length + 1);
+  const fileEnv = readFileSync(path.join(resolvedHost, '.env'), 'utf8').split(/\r?\n/);
+  const fileValue = (name: string) => fileEnv.map((line) => line.match(new RegExp(`^\\s*${name}\\s*=\\s*[\"']?([^\"'\\s#]+)`))?.[1]).find(Boolean);
+  const effective = (name: string) => envValue(name) ?? fileValue(name);
+  if (effective('DATABASE_CLIENT') !== 'postgres' || effective('DATABASE_NAME') !== database ||
+    !['127.0.0.1', 'localhost', '::1'].includes(effective('DATABASE_HOST') ?? '')) {
+    throw new Error('Running Strapi process environment does not match the guarded loopback PostgreSQL database identity.');
+  }
+  const envPath = envValue('ENV_PATH');
+  if (envPath && realpathSync(envPath) !== realpathSync(path.join(resolvedHost, '.env'))) {
+    throw new Error('Running Strapi process uses an unexpected environment file.');
+  }
+  const health = await fetch(`${origin}/_health`);
+  if (health.status !== 204) throw new Error('The guarded Strapi host is not responding to its native health endpoint.');
+}
+
 export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>): Promise<T> {
   const { repo } = assertApprovedSource();
-  if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error(`Expected Node.js 22; received ${process.versions.node}.`);
+  if (process.versions.node !== '22.23.4') throw new Error(`Expected Node.js 22.23.4; received ${process.versions.node}.`);
   const hostDir = process.env.COMMERCE_HOST_DIR;
   if (!hostDir) throw new Error('Set COMMERCE_HOST_DIR to the disposable initialized Strapi host.');
   const resolvedHost = path.resolve(hostDir);
@@ -54,15 +152,11 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
   if (installedPlugin.name !== sourcePackage.name || installedPlugin.version !== sourcePackage.version) {
     throw new Error('Installed plugin package identity does not match the guarded source package.');
   }
-  const installedRoot = path.dirname(hostRequire.resolve('strapi-plugin-commerce/package.json'));
+  const artifactPath = process.env.COMMERCE_ARTIFACT_PATH;
+  if (!artifactPath) throw new Error('Set COMMERCE_ARTIFACT_PATH for the installed package artifact guard.');
   // Bind the executable installed entry files to the guarded tarball, not
   // merely a version string shared by multiple feature commits.
-  for (const entry of ['package.json', 'dist/server/index.js', 'dist/server/index.mjs', 'dist/admin/index.js', 'dist/admin/index.mjs']) {
-    const packed = execFileSync('tar', ['-xOf', path.resolve(process.env.COMMERCE_ARTIFACT_PATH!), `package/${entry}`], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    if (!packed.equals(readFileSync(path.join(installedRoot, entry)))) throw new Error(`Installed package differs from the guarded artifact: ${entry}`);
-  }
+  assertInstalledArtifact(resolvedHost, artifactPath);
   const database = process.env.COMMERCE_DATABASE_NAME;
   if (!database || !/^commerce_validation_[a-z0-9_]+$/.test(database)) {
     throw new Error('Set COMMERCE_DATABASE_NAME to the explicitly disposable commerce_validation_* database.');
@@ -89,12 +183,14 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
 
 /** Old-artifact capture is deliberately separate from the Feature 002 package guard. */
 export async function captureOwnerUpgradeBaseline(): Promise<void> {
-  if (process.versions.node.split('.')[0] !== '22') throw new Error('Upgrade baseline capture requires the approved Node.js 22 host.');
+  if (process.versions.node !== '22.23.4') throw new Error(`Upgrade baseline capture requires Node.js 22.23.4; received ${process.versions.node}.`);
+  const accepted = assertAcceptedFeature001Artifact();
   const hostDir = process.env.COMMERCE_UPGRADE_COPY_DIR;
   const output = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
   const database = process.env.COMMERCE_DATABASE_NAME;
-  if (!hostDir || !output || !database || !/^commerce_validation_002_[a-z0-9_]+$/.test(database)) {
-    throw new Error('Set the separately approved COMMERCE_UPGRADE_COPY_DIR, COMMERCE_PRE_UPGRADE_CAPTURE_OUT and commerce_validation_002_* database.');
+  const copyId = process.env.COMMERCE_UPGRADE_COPY_ID;
+  if (!hostDir || !output || !database || !copyId || !/^commerce_validation_002_[a-z0-9_]+$/.test(database) || !/^[a-z0-9_-]{8,64}$/.test(copyId)) {
+    throw new Error('Set the separately approved upgrade-copy host, copy ID, capture output and commerce_validation_002_* database.');
   }
   const resolvedHost = path.resolve(hostDir);
   const resolvedOutput = path.resolve(output);
@@ -102,6 +198,9 @@ export async function captureOwnerUpgradeBaseline(): Promise<void> {
   if (resolvedOutput === repo || resolvedOutput.startsWith(`${repo}${path.sep}`)) throw new Error('Pre-upgrade capture must be stored outside the repository.');
   const hostRequire = createRequire(path.join(resolvedHost, 'package.json'));
   if (hostRequire('@strapi/strapi/package.json').version !== '5.67.0') throw new Error('Upgrade copy must use Strapi 5.67.0.');
+  const installed = hostRequire('strapi-plugin-commerce/package.json');
+  if (installed.name !== 'strapi-plugin-commerce' || installed.version !== '0.1.0') throw new Error('Upgrade copy is not running the accepted Feature 001 Commerce package identity.');
+  assertInstalledArtifact(resolvedHost, accepted.artifactPath);
   process.chdir(resolvedHost);
   process.env.ENV_PATH = path.join(resolvedHost, '.env');
   process.env.NODE_ENV = 'development';
@@ -122,7 +221,21 @@ export async function captureOwnerUpgradeBaseline(): Promise<void> {
     snapshot['plugin::commerce.attribute-definition'] = await strapi.documents('plugin::commerce.attribute-definition').findMany({ populate: '*' });
     const schema = Object.fromEntries(['plugin::commerce.category', 'plugin::commerce.product', 'plugin::commerce.variant', 'plugin::commerce.attribute-definition']
       .map((uid) => [uid, strapi.contentTypes[uid].attributes]));
-    writeFileSync(resolvedOutput, `${JSON.stringify({ database, capturedAt: new Date().toISOString(), snapshot, schema }, null, 2)}\n`, { mode: 0o600 });
+    const physical = await capturePhysicalCatalog(strapi);
+    writeFileSync(resolvedOutput, `${JSON.stringify({
+      sourceSha: accepted.sourceSha,
+      artifactPath: accepted.artifactPath,
+      artifactSha256: accepted.artifactSha,
+      copyId,
+      hostDir: resolvedHost,
+      strapiVersion: '5.67.0',
+      nodeVersion: process.versions.node,
+      database,
+      capturedAt: new Date().toISOString(),
+      snapshot,
+      schema,
+      physical,
+    }, null, 2)}\n`, { mode: 0o600 });
     chmodSync(resolvedOutput, 0o600);
   } finally {
     await strapi.destroy();

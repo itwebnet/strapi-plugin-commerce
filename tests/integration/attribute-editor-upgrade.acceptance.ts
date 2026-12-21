@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { captureOwnerUpgradeBaseline, withOwnerStrapi } from './helpers/owner-host';
 import { UIDS } from '../../server/src/uids';
 
 /** Run after Owner has made a recoverable snapshot and separately captured the old installation. */
 export async function verifyFeature002Upgrade(): Promise<void> {
-  await withOwnerStrapi(async (strapi) => {
+  const firstStartup = await withOwnerStrapi(async (strapi) => {
     const capturePath = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
     assert.ok(capturePath, 'V1 requires the separately captured old-artifact baseline.');
     const before = JSON.parse(readFileSync(capturePath, 'utf8'));
+    assert.equal(before.sourceSha, '6e26a2b9a2b8628c7f90677c978f7f14a8bfb742', 'V1 baseline must bind the accepted Feature 001 source.');
+    assert.equal(before.artifactSha256, 'bb764305f100f4653bcfc4a46e6074f712e3d3edcf7386483a744190b1f4c72d', 'V1 baseline must bind the accepted Feature 001 artifact.');
+    assert.equal(before.nodeVersion, '22.23.4');
+    assert.equal(before.strapiVersion, '5.67.0');
+    assert.equal(before.copyId, process.env.COMMERCE_UPGRADE_COPY_ID, 'baseline and upgraded artifact must use the same approved copy');
     assert.equal(before.database, process.env.COMMERCE_DATABASE_NAME, 'baseline must belong to this approved disposable copy');
+    assert.equal(before.hostDir, realpathSync(process.env.COMMERCE_HOST_DIR ?? ''), 'baseline and upgrade must use the same isolated host copy');
     const schema = strapi.contentTypes[UIDS.definition].attributes;
     assert.equal(schema.displayName.type, 'string');
     assert.equal(schema.displayName.required, false);
@@ -20,7 +26,7 @@ export async function verifyFeature002Upgrade(): Promise<void> {
       const newSchema = strapi.contentTypes[uid].attributes;
       const additions = Object.keys(newSchema).filter((key) => !Object.hasOwn(oldSchema, key));
       assert.deepEqual(additions.sort(), uid === UIDS.definition ? ['allowedValues', 'displayName'] : [], `unexpected schema additions for ${uid}`);
-      for (const [field, oldDefinition] of Object.entries(oldSchema) as [string, any][]) {
+      for (const [field, oldDefinition] of Object.entries(oldSchema) as [string, Record<string, unknown>][]) {
         const current = newSchema[field];
         assert.ok(current, `existing schema field disappeared: ${uid}.${field}`);
         for (const property of ['type', 'required', 'default', 'relation', 'target', 'mappedBy', 'inversedBy']) {
@@ -28,6 +34,43 @@ export async function verifyFeature002Upgrade(): Promise<void> {
         }
       }
     }
+    const physical = await capturePhysicalState(strapi);
+    const previousPhysical = before.physical;
+    assert.deepEqual(physical.names, previousPhysical.names, 'physical content/join table set changed');
+    const definitionTable = physical.contentTables[UIDS.definition];
+    assert.equal(definitionTable, previousPhysical.contentTables[UIDS.definition]);
+    const columnKey = (column: any) => `${column.table_name}.${column.column_name}`;
+    type PhysicalColumn = { table_name: string; column_name: string; data_type: string; is_nullable: string; column_default: string | null };
+    const oldColumns = new Map<string, PhysicalColumn>((previousPhysical.columns as PhysicalColumn[]).map((column) => [columnKey(column), column]));
+    const newColumns = new Map<string, PhysicalColumn>((physical.columns as PhysicalColumn[]).map((column) => [columnKey(column), column]));
+    const added = [...newColumns.keys()].filter((key) => !oldColumns.has(key)).sort();
+    const displayNameColumn = strapi.db.metadata.get(UIDS.definition).attributes.displayName.columnName;
+    const allowedValuesColumn = strapi.db.metadata.get(UIDS.definition).attributes.allowedValues.columnName;
+    assert.deepEqual(added, [`${definitionTable}.${allowedValuesColumn}`, `${definitionTable}.${displayNameColumn}`].sort(), 'only the two nullable definition columns may be added');
+    for (const [key, oldColumn] of oldColumns) {
+      const current = newColumns.get(key);
+      assert.ok(current, `physical column disappeared: ${key}`);
+      for (const property of ['data_type', 'is_nullable', 'column_default'] as const) {
+        assert.deepEqual(current[property], oldColumn[property], `physical column changed: ${key}.${property}`);
+      }
+    }
+    for (const key of added) {
+      const column = newColumns.get(key);
+      assert.ok(column, `new physical column is missing: ${key}`);
+      assert.equal(column.is_nullable, 'YES', `${key} must remain nullable`);
+      assert.equal(column.column_default, null, `${key} must not backfill a default`);
+    }
+    const normalizePhysicalRows = (source: Record<string, unknown[]>) => Object.fromEntries(Object.entries(source).map(([table, rows]) => [table,
+      rows.map((row) => {
+        const copy = { ...(row as Record<string, unknown>) };
+        if (table === definitionTable) {
+          delete copy[displayNameColumn];
+          delete copy[allowedValuesColumn];
+        }
+        return copy;
+      }).sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
+    ]));
+    assert.deepEqual(normalizePhysicalRows(physical.rows), normalizePhysicalRows(previousPhysical.rows), 'retained physical rows, relations, joins or draft anchors changed');
     const categories = await strapi.documents(UIDS.category).findMany({ status: 'draft', limit: 100 });
     const products = await strapi.documents(UIDS.product).findMany({ status: 'draft', limit: 100 });
     const variants = await strapi.documents(UIDS.variant).findMany({ status: 'draft', limit: 100 });
@@ -53,7 +96,34 @@ export async function verifyFeature002Upgrade(): Promise<void> {
     for (const uid of [UIDS.definition]) {
       assert.deepEqual(legacy(after[uid]), legacy(before.snapshot[uid]), `retained state changed for ${uid}`);
     }
+    return physical;
   });
+  const secondStartup = await withOwnerStrapi(async (strapi) => capturePhysicalState(strapi));
+  assert.deepEqual(secondStartup, firstStartup, 'second native startup must be idempotent for physical schema and rows');
+}
+
+async function capturePhysicalState(strapi: any): Promise<any> {
+  const uids = [UIDS.category, UIDS.product, UIDS.variant, UIDS.definition];
+  const names = new Set<string>();
+  const contentTables: Record<string, string> = {};
+  for (const uid of uids) {
+    const metadata = strapi.db.metadata.get(uid);
+    contentTables[uid] = metadata.tableName;
+    names.add(metadata.tableName);
+    for (const attribute of Object.values(metadata.attributes) as Array<Record<string, any>>) {
+      if (typeof attribute.joinTable?.name === 'string') names.add(attribute.joinTable.name);
+      if (typeof attribute.joinTable?.tableName === 'string') names.add(attribute.joinTable.tableName);
+    }
+  }
+  const sortedNames = [...names].sort();
+  const columns = await strapi.db.connection('information_schema.columns').select('table_name', 'column_name', 'data_type', 'is_nullable', 'column_default', 'ordinal_position')
+    .where({ table_schema: 'public' }).whereIn('table_name', sortedNames).orderBy(['table_name', 'ordinal_position']);
+  const rows: Record<string, unknown[]> = {};
+  for (const tableName of sortedNames) {
+    const data = await strapi.db.connection(tableName).select('*');
+    rows[tableName] = data.sort((left: unknown, right: unknown) => JSON.stringify(left).localeCompare(JSON.stringify(right)));
+  }
+  return { names: sortedNames, contentTables, columns, rows };
 }
 
 if (process.env.ATTRIBUTE_EDITOR_CAPTURE_OLD === '1') {

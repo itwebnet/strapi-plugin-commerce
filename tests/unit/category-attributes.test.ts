@@ -39,7 +39,7 @@ test('definition edits retain other valid keys and do not require absent values 
 test('definition list changes preserve compatible values and reject incompatible saved values', () => {
   const definition = { documentId: 'def-size', categoryId: 'cat-apparel', key: 'size', level: 'variant' as const, valueType: 'string' as const, required: false, allowedValues: ['S', 'M'] };
   assert.deepEqual(validateDefinitionSave({ ...definition, displayName: 'Size' }, [definition], [{ documentId: 'v1', attributes: { size: 'S' } }]), []);
-  assert.equal(validateDefinitionSave({ ...definition, allowedValues: ['M', 'L'] }, [definition], [{ documentId: 'v1', attributes: { size: 'S' } }])[0]?.reason, 'ATTRIBUTE_VALUE_INVALID');
+  assert.equal(validateDefinitionSave({ ...definition, allowedValues: ['M', 'L'] }, [definition], [{ documentId: 'v1', attributes: { size: 'S' } }])[0]?.reason, 'ATTRIBUTE_DEFINITION_CONFLICT');
 });
 
 test('explicit null attribute maps and non-string supplied product names are rejected', () => {

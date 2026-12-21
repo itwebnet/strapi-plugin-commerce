@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseScalar, choiceToken, valueFromChoiceToken, editMap, clearMap, pendingInvalidMapValue, pendingInvalidListValue, errorText } from '../../admin/src/utils/attribute-editor';
+import { parseScalar, choiceToken, valueFromChoiceToken, editMap, clearMap, pendingInvalidMapValue, pendingInvalidListValue, errorText, nestedErrorText, removeListItem, removeRawListInput, scalarCompatible } from '../../admin/src/utils/attribute-editor';
 
 test('numeric codecs parse complete finite representations without truncation', () => {
   assert.deepEqual(parseScalar('integer', '12'), { valid: true, value: 12 });
@@ -26,4 +26,15 @@ test('map edits and clears retain untouched values and invalid input remains inv
 
 test('nested native errors produce readable text', () => {
   assert.equal(errorText({ attributes: { size: { message: 'Choose a configured value.' } } }), 'Choose a configured value.');
+  assert.equal(nestedErrorText({ size: 'Choose a configured value.' }, 'size'), 'Choose a configured value.');
+  assert.equal(nestedErrorText([{ message: 'Bad value.' }], 0), 'Bad value.');
+});
+
+test('live value type controls stored compatibility and removing a row preserves remaining transient text', () => {
+  assert.equal(scalarCompatible('integer', 0), true);
+  assert.equal(scalarCompatible('boolean', false), true);
+  assert.equal(scalarCompatible('integer', 1.5), false);
+  assert.equal(scalarCompatible('number', Number.POSITIVE_INFINITY), false);
+  assert.deepEqual(removeListItem(['a', null, 'c'], 1), ['a', 'c']);
+  assert.deepEqual(removeRawListInput({ 0: 'first', 1: 'bad', 3: 'also bad' }, 1), { 0: 'first', 2: 'also bad' });
 });

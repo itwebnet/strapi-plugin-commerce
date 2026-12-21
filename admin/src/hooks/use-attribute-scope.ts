@@ -1,80 +1,119 @@
-import { useEffect, useRef, useState } from 'react';
-import { unstable_useContentManagerContext, useFetchClient } from '@strapi/strapi/admin';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { unstable_useContentManagerContext, useFetchClient, useForm } from '@strapi/strapi/admin';
+import {
+  candidateRelation,
+  AttributeScopeGate,
+  loadAllAttributeDefinitions,
+  relationId,
+  verifiedCategoryId,
+  verifiedProductCategoryId,
+  type AttributeDefinition,
+  type AttributeLevel,
+} from '../utils/attribute-scope';
 
-export type AdminDefinition = { documentId?: string; categoryId: string; key: string; level: 'category' | 'product' | 'variant'; valueType: 'string' | 'integer' | 'number' | 'boolean'; required: boolean; displayName?: string | null; allowedValues?: unknown };
+type Entry = Record<string, unknown>;
+type ScopeState = { key: string; definitions: AttributeDefinition[]; complete: boolean; message?: string };
+
+function entryData(response: unknown): Entry | undefined {
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return undefined;
+  const data = (response as Entry).data;
+  return data && typeof data === 'object' && !Array.isArray(data) ? data as Entry : undefined;
+}
+
+function contentManagerUrl(uid: string, documentId: string): string {
+  return `/content-manager/collection-types/${uid}/${encodeURIComponent(documentId)}?status=draft`;
+}
 
 export function useAttributeScope() {
   const context = unstable_useContentManagerContext();
   const { get } = useFetchClient();
-  const generation = useRef(0);
-  const [state, setState] = useState<{ definitions: AdminDefinition[]; loading: boolean; message?: string }>({ definitions: [], loading: true });
-  const model = context.model ?? context.slug;
-  const documentId = context.documentId;
-  const values = context.form?.values ?? context.modifiedData ?? {};
-  const formErrors = context.form?.errors;
+  const form = useForm('Commerce attributes scope', (state) => ({
+    values: state.values as Record<string, unknown>,
+    errors: state.errors as Record<string, unknown>,
+    disabled: state.disabled,
+  }));
+  const gate = useRef(new AttributeScopeGate());
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [state, setState] = useState<ScopeState>({ key: '', definitions: [], complete: false });
+  const model = context.model;
+  const documentId = context.id;
+  const level: AttributeLevel | undefined = model === 'plugin::commerce.category' ? 'category'
+    : model === 'plugin::commerce.product' ? 'product'
+      : model === 'plugin::commerce.variant' ? 'variant' : undefined;
+  const relationField = level === 'product' ? 'category' : level === 'variant' ? 'product' : undefined;
+  const relationValue = relationField ? form.values[relationField] : undefined;
+  const relationSignature = JSON.stringify(relationValue ?? null);
+  const relevantError = relationField ? form.errors[relationField] : undefined;
+  const attributesError = JSON.stringify(form.errors.attributes ?? null);
+  const key = `${level ?? 'unsupported'}:${documentId ?? 'new'}:${relationSignature}`;
 
   useEffect(() => {
-    const requestId = ++generation.current;
+    const ticket = gate.current.begin(key);
     let active = true;
+    const currentKey = key;
+    const fail = (message: string) => {
+      if (active && gate.current.isCurrent(ticket, currentKey)) setState({ key: currentKey, definitions: [], complete: false, message });
+    };
     const load = async () => {
-      setState((old) => ({ ...old, loading: true, message: undefined }));
+      if (!level) return fail('This Content Manager model has no catalog characteristic scope.');
       try {
-        let level: AdminDefinition['level'];
         let categoryId: string | undefined;
-        if (String(model).includes('category')) {
-          level = 'category'; categoryId = documentId;
-        } else if (String(model).includes('product')) {
-          level = 'product';
-          const target = values.category?.connect?.[0] ?? values.category;
-          const parentId = target?.documentId;
-          if (parentId) {
-            const response = await get(`/content-manager/collection-types/plugin::commerce.category/${parentId}`);
-            if (response.data?.documentId === parentId) categoryId = parentId;
+        if (level === 'category') {
+          if (!documentId) return fail('Save the category draft before loading its characteristics.');
+          const response = await get(contentManagerUrl('plugin::commerce.category', documentId));
+          categoryId = verifiedCategoryId(response, documentId);
+        } else {
+          let savedRelation: unknown;
+          if (documentId) {
+            const uid = level === 'product' ? 'plugin::commerce.product' : 'plugin::commerce.variant';
+            const response = await get(contentManagerUrl(uid, documentId));
+            const saved = entryData(response);
+            if (saved?.documentId !== documentId) return fail('The saved catalog draft could not be verified.');
+            savedRelation = saved[relationField!];
           }
-        } else if (String(model).includes('variant')) {
-          level = 'variant';
-          const target = values.product?.connect?.[0] ?? values.product;
-          const productId = target?.documentId;
-          if (productId) {
-            const response = await get(`/content-manager/collection-types/plugin::commerce.product/${productId}`);
-            if (response.data?.documentId === productId) {
-              const parent = response.data.category?.documentId;
-              if (parent) {
-                const category = await get(`/content-manager/collection-types/plugin::commerce.category/${parent}`);
-                if (category.data?.documentId === parent) categoryId = parent;
-              }
+          const parentId = candidateRelation(savedRelation, relationValue);
+          if (!parentId) return fail('Select one readable parent to load applicable characteristics.');
+          if (level === 'product') {
+            const response = await get(contentManagerUrl('plugin::commerce.category', parentId));
+            categoryId = verifiedCategoryId(response, parentId);
+          } else {
+            const response = await get(contentManagerUrl('plugin::commerce.product', parentId));
+            const productCategoryId = verifiedProductCategoryId(response, parentId);
+            if (productCategoryId) {
+              const category = await get(contentManagerUrl('plugin::commerce.category', productCategoryId));
+              categoryId = verifiedCategoryId(category, productCategoryId);
             }
           }
-        } else return;
-        if (!categoryId) {
-          if (active && generation.current === requestId) setState({ definitions: [], loading: false, message: 'Select a readable parent to load applicable characteristics.' });
-          return;
         }
-        const found: AdminDefinition[] = [];
-        for (let page = 1; page <= 100; page++) {
-            const response: any = await get('/content-manager/collection-types/plugin::commerce.attribute-definition', { params: {
-            'filters[category][documentId][$eq]': categoryId, 'filters[level][$eq]': level,
-            'pagination[page]': page, 'pagination[pageSize]': 100,
-          } });
-          const rows: any[] = response.data?.results ?? response.data?.data ?? [];
-          for (const row of rows as any[]) {
-            const item: any = row.attributes ? { documentId: row.documentId, ...row.attributes } : row;
-            if (item.category?.documentId !== categoryId || item.level !== level ||
-              typeof item.key !== 'string' || typeof item.valueType !== 'string' || typeof item.required !== 'boolean' ||
-              !Object.hasOwn(item, 'allowedValues')) continue;
-            found.push({ documentId: item.documentId, categoryId, key: item.key, level, valueType: item.valueType,
-              required: item.required, displayName: item.displayName, allowedValues: item.allowedValues });
-          }
-          if (!response.data?.pagination?.pageCount || page >= response.data.pagination.pageCount || rows.length === 0) break;
-        }
-        if (active && generation.current === requestId) setState({ definitions: found, loading: false });
+        if (!categoryId) return fail('The selected parent category is not readable or its identity could not be verified.');
+        const pageResult = await loadAllAttributeDefinitions(async (page) => get(
+          '/content-manager/collection-types/plugin::commerce.attribute-definition',
+          { params: {
+            'filters[category][documentId][$eq]': categoryId,
+            'filters[level][$eq]': level,
+            'pagination[page]': page,
+            'pagination[pageSize]': 100,
+          } },
+        ), categoryId, level);
+        if (!pageResult.complete) return fail('Applicable characteristics could not be completely verified with current permissions. Existing values are retained.');
+        if (active && gate.current.isCurrent(ticket, currentKey)) setState({ key: currentKey, definitions: pageResult.definitions, complete: true });
       } catch {
-        if (active && generation.current === requestId) setState({ definitions: [], loading: false, message: 'Characteristics could not be read with current permissions. Existing values are retained.' });
+        fail('Applicable characteristics could not be read with current permissions. Existing values are retained.');
       }
     };
     void load();
     return () => { active = false; };
-  }, [get, model, documentId, values, formErrors]);
+  }, [get, key, level, documentId, relationSignature, relevantError, attributesError, refreshVersion]);
 
-  return state;
+  const refresh = () => setRefreshVersion((version) => version + 1);
+  const current = gate.current.matches(state.key, key) && state.complete;
+  return useMemo(() => ({
+    identity: key,
+    definitions: current ? state.definitions : [],
+    loading: state.key !== key || (!current && !state.message),
+    complete: current,
+    disabled: form.disabled,
+    message: gate.current.matches(state.key, key) ? state.message : undefined,
+    refresh,
+  }), [current, state, key, form.disabled]);
 }

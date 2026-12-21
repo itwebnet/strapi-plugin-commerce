@@ -20,7 +20,8 @@ export function validateDefinitionSave(candidate: AttributeDefinition, definitio
         references: record.uid ? [{ uid: record.uid, documentId: record.documentId, field: 'attributes', status: record.status }] : undefined });
     }
     errors.push(...validateAttributeMap(map, prospective, candidate.categoryId, candidate.level as AttributeLevel, false).map((error) => ({
-      ...error, references: record.uid ? [{ uid: record.uid, documentId: record.documentId, field: 'attributes', status: record.status }] : undefined,
+      ...error, reason: 'ATTRIBUTE_DEFINITION_CONFLICT',
+      references: record.uid ? [{ uid: record.uid, documentId: record.documentId, field: 'attributes', status: record.status }] : undefined,
     })));
   }
   return errors;
