@@ -129,8 +129,8 @@ test('native product publication accepts a complete stored draft variant without
     assert.equal(activeReads++, 0, 'plugin queries must be sequential on the same transaction');
     try {
       await Promise.resolve();
-      const allowed: Record<string, string[]> = { [UIDS.category]: ['products'], [UIDS.product]: ['category', 'variants', 'collections'],
-        [UIDS.variant]: ['product'], [UIDS.definition]: ['category'] };
+      const allowed: Record<string, string[]> = { [UIDS.category]: ['products', 'media'], [UIDS.product]: ['category', 'variants', 'collections', 'media'],
+        [UIDS.variant]: ['product', 'media'], [UIDS.definition]: ['category'] };
       for (const field of Object.keys(params.populate ?? {})) assert.ok(allowed[uid].includes(field), `invalid populate field ${uid}.${field}`);
       assert.equal(params.page, undefined);
       assert.equal(params.pageSize, undefined);

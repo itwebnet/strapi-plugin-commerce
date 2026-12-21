@@ -14,16 +14,16 @@ description: "Implementation and validation tasks for Catalog Media"
 
 **Purpose**: Establish exact runtime/provider evidence before selecting a public-asset classification mechanism.
 
-- [ ] T001 Confirm the host's configured Upload provider without exposing secret values, inspect Strapi and Upload 5.67.0 plus that provider's supported public/private URL behavior, and record the evidence and limits in `specs/004-catalog-media/research.md`; stop before media projection implementation if provider identity or public-access classification cannot be established.
+- [x] T001 Confirm the host's configured Upload provider without exposing secret values, inspect Strapi and Upload 5.67.0 plus that provider's supported public/private URL behavior, and record the evidence and limits in `specs/004-catalog-media/research.md`; stop before media projection implementation if provider identity or public-access classification cannot be established.
 
 ## Phase 2: Foundational
 
 **Purpose**: Implement and prove common enforcement and projection boundaries before completing individual user stories.
 
-- [ ] T002 Add isolated MIME classification and allowed-media validation unit cases for image, video, unsupported MIME, and missing Upload file metadata in `tests/unit/catalog-media-validation.test.ts`.
-- [ ] T003 Implement reusable authoritative Upload-file MIME validation in the existing `server/src/services/catalog-integrity.ts` and `server/src/services/catalog-mutation.ts` path; reject missing, unresolvable, or disallowed IDs without changing unrelated catalog fields.
-- [ ] T004 Implement a provider-aware public-asset classification seam in `server/src/services/public-catalog.ts` using only the verified mechanism from T001; private or unclassifiable assets must be omitted and the public projection must never call Strapi's private-file signing path.
-- [ ] T005 Add isolated unit coverage for public/private/unclassifiable file classification and assert that private files produce no URL or signed URL in `tests/unit/catalog-media-projection.test.ts`.
+- [x] T002 Add isolated MIME classification and allowed-media validation unit cases for image, video, unsupported MIME, and missing Upload file metadata in `tests/unit/catalog-media-validation.test.ts`.
+- [x] T003 Implement reusable authoritative Upload-file MIME validation in the existing `server/src/services/catalog-integrity.ts` and `server/src/services/catalog-mutation.ts` path; reject missing, unresolvable, or disallowed IDs without changing unrelated catalog fields.
+- [x] T004 Implement a provider-aware public-asset classification seam in `server/src/services/public-catalog.ts` using only the verified mechanism from T001; private or unclassifiable assets must be omitted and the public projection must never call Strapi's private-file signing path.
+- [x] T005 Add isolated unit coverage for public/private/unclassifiable file classification and assert that private files produce no URL or signed URL in `tests/unit/catalog-media-projection.test.ts`.
 
 **Gate**: T001 must resolve provider identity and a supported, testable public-access mechanism. If it cannot, stop and report the blocker; do not substitute URL presence or a signed URL for publicness.
 
@@ -35,14 +35,14 @@ description: "Implementation and validation tasks for Catalog Media"
 
 ### Unit tests (Codex may execute these isolated tests during IMPLEMENT)
 
-- [ ] T006 [US1] Add unit cases for category and product image-only MIME rules, ordered projection, empty `media: []`, unavailable item filtering, and allowlisted metadata in `tests/unit/catalog-media-projection.test.ts`.
+- [x] T006 [US1] Add unit cases for category and product image-only MIME rules, ordered projection, empty `media: []`, unavailable item filtering, and allowlisted metadata in `tests/unit/catalog-media-projection.test.ts`.
 
 ### Implementation
 
-- [ ] T007 [US1] Add optional native multiple `media` fields with image-only `allowedTypes` to `server/src/content-types/category/schema.ts` and `server/src/content-types/product/schema.ts`, following `data-model.md` definitions for `Category.media` and `Product.media`.
-- [ ] T008 [US1] Apply the shared MIME guard to category and product media writes and reject video, audio, file, missing, or unresolved Upload references in `server/src/services/catalog-mutation.ts`, enforcing `data-model.md` constraints for `Category.media` and `Product.media`.
-- [ ] T009 [US1] Project category and product media as required ordered public arrays with the exact allowlisted item fields and nullable values defined by `data-model.md` `Category.media` and `Product.media` in `server/src/services/public-catalog.ts`; preserve native order and omit missing, private, or unclassifiable items.
-- [ ] T010 [US1] Prepare Owner-run native Content Manager, permissions, category/product save-order and Draft & Publish checks in `tests/integration/catalog-media.acceptance.md`; do not execute them during IMPLEMENT.
+- [x] T007 [US1] Add optional native multiple `media` fields with image-only `allowedTypes` to `server/src/content-types/category/schema.ts` and `server/src/content-types/product/schema.ts`, following `data-model.md` definitions for `Category.media` and `Product.media`.
+- [x] T008 [US1] Apply the shared MIME guard to category and product media writes and reject video, audio, file, missing, or unresolved Upload references in `server/src/services/catalog-mutation.ts`, enforcing `data-model.md` constraints for `Category.media` and `Product.media`.
+- [x] T009 [US1] Project category and product media as required ordered public arrays with the exact allowlisted item fields and nullable values defined by `data-model.md` `Category.media` and `Product.media` in `server/src/services/public-catalog.ts`; preserve native order and omit missing, private, or unclassifiable items.
+- [x] T010 [US1] Prepare Owner-run native Content Manager, permissions, category/product save-order and Draft & Publish checks in `tests/integration/catalog-media.acceptance.md`; do not execute them during IMPLEMENT.
 
 ## Phase 4: User Story 2 - Add variant images and video (Priority: P2)
 
@@ -52,14 +52,14 @@ description: "Implementation and validation tasks for Catalog Media"
 
 ### Unit tests (Codex may execute these isolated tests during IMPLEMENT)
 
-- [ ] T011 [US2] Add unit cases for variant image/video MIME acceptance, other MIME rejection, mixed order preservation, draft-source exclusion, and unavailable/private item omission in `tests/unit/catalog-media-projection.test.ts`.
+- [x] T011 [US2] Add unit cases for variant image/video MIME acceptance, other MIME rejection, mixed order preservation, draft-source exclusion, and unavailable/private item omission in `tests/unit/catalog-media-projection.test.ts`.
 
 ### Implementation
 
-- [ ] T012 [US2] Add an optional native multiple `media` field with image and video `allowedTypes` to `server/src/content-types/variant/schema.ts`, following `data-model.md` constraints for `Variant.media`.
-- [ ] T013 [US2] Apply the shared MIME guard to variant media writes, accepting only image/video Upload MIME records and enforcing `data-model.md` constraints for `Variant.media` in `server/src/services/catalog-mutation.ts`.
-- [ ] T014 [US2] Project published variant media as a required ordered array with mixed image/video order and the `data-model.md` `Variant.media` public item fields in `server/src/services/public-catalog.ts`; omit missing, private, or unclassifiable items and do not sign private URLs.
-- [ ] T015 [US2] Prepare Owner-run variant Content Manager reorder, save/reopen, Draft/Publish/Discard/Unpublish and mixed-media public response checks in `tests/integration/catalog-media.acceptance.md`; do not execute them during IMPLEMENT.
+- [x] T012 [US2] Add an optional native multiple `media` field with image and video `allowedTypes` to `server/src/content-types/variant/schema.ts`, following `data-model.md` constraints for `Variant.media`.
+- [x] T013 [US2] Apply the shared MIME guard to variant media writes, accepting only image/video Upload MIME records and enforcing `data-model.md` constraints for `Variant.media` in `server/src/services/catalog-mutation.ts`.
+- [x] T014 [US2] Project published variant media as a required ordered array with mixed image/video order and the `data-model.md` `Variant.media` public item fields in `server/src/services/public-catalog.ts`; omit missing, private, or unclassifiable items and do not sign private URLs.
+- [x] T015 [US2] Prepare Owner-run variant Content Manager reorder, save/reopen, Draft/Publish/Discard/Unpublish and mixed-media public response checks in `tests/integration/catalog-media.acceptance.md`; do not execute them during IMPLEMENT.
 
 ## Phase 5: User Story 3 - Preserve catalog and collection behavior (Priority: P3)
 
@@ -69,23 +69,23 @@ description: "Implementation and validation tasks for Catalog Media"
 
 ### Unit tests (Codex may execute these isolated tests during IMPLEMENT)
 
-- [ ] T016 [P] [US3] Add unit cases confirming required `media` arrays on category, product, variant and nested collection-product DTOs while preserving existing fields, pagination, eligibility, and collection membership in `tests/unit/public-catalog.test.ts` and `tests/unit/public-collections.test.ts`.
+- [x] T016 [P] [US3] Add unit cases confirming required `media` arrays on category, product, variant and nested collection-product DTOs while preserving existing fields, pagination, eligibility, and collection membership in `tests/unit/public-catalog.test.ts` and `tests/unit/public-collections.test.ts`.
 
 ### Implementation and contracts
 
-- [ ] T017 [US3] Ensure category, product, variant and nested collection product projections always contain `media: []` when empty or fully filtered, and preserve existing catalog/collection eligibility and commercial fields in `server/src/services/public-catalog.ts`.
-- [ ] T018 [P] [US3] Update canonical Category, Product, and Variant media schemas, required property lists, public item schemas, and examples in `specs/001-commerce-catalog/contracts/openapi.yaml` to match `contracts/media.md`.
-- [ ] T019 [P] [US3] Update collection detail Product schema references/examples and document always-present nested media behavior in `specs/003-product-collections/contracts/openapi.yaml` without adding media to collection-list items.
-- [ ] T020 [P] [US3] Update public Catalog API documentation and compatibility notes for required media arrays, public-only URLs, omission rules, and strict consumer schema changes in `README.md`.
-- [ ] T021 [US3] Prepare Owner-run legacy-data retention, collection membership, default route contract, provider public/private behavior, unavailable/deleted file, direct supported write MIME enforcement, and no-signed-private-URL acceptance checks in `tests/integration/catalog-media.acceptance.md`; do not execute them during IMPLEMENT.
+- [x] T017 [US3] Ensure category, product, variant and nested collection product projections always contain `media: []` when empty or fully filtered, and preserve existing catalog/collection eligibility and commercial fields in `server/src/services/public-catalog.ts`.
+- [x] T018 [P] [US3] Update canonical Category, Product, and Variant media schemas, required property lists, public item schemas, and examples in `specs/001-commerce-catalog/contracts/openapi.yaml` to match `contracts/media.md`.
+- [x] T019 [P] [US3] Update collection detail Product schema references/examples and document always-present nested media behavior in `specs/003-product-collections/contracts/openapi.yaml` without adding media to collection-list items.
+- [x] T020 [P] [US3] Update public Catalog API documentation and compatibility notes for required media arrays, public-only URLs, omission rules, and strict consumer schema changes in `README.md`.
+- [x] T021 [US3] Prepare Owner-run legacy-data retention, collection membership, default route contract, provider public/private behavior, unavailable/deleted file, direct supported write MIME enforcement, and no-signed-private-URL acceptance checks in `tests/integration/catalog-media.acceptance.md`; do not execute them during IMPLEMENT.
 
 ## Phase 6: Polish and cross-cutting checks
 
 **Purpose**: Complete authorized unit/source verification and hand off dynamic checks.
 
-- [ ] T022 Run only the focused isolated unit tests in `tests/unit/catalog-media-validation.test.ts`, `tests/unit/catalog-media-projection.test.ts`, `tests/unit/public-catalog.test.ts`, and `tests/unit/public-collections.test.ts`; record exact commands and results for the IMPLEMENT SHA in the delivery report.
-- [ ] T023 Inspect and run only individually selected non-runtime source/document checks for `server/src/content-types/`, `server/src/services/`, `specs/001-commerce-catalog/contracts/openapi.yaml`, `specs/003-product-collections/contracts/openapi.yaml`, and `README.md`; ensure no aggregate command invokes builds, integration tests, services, or databases, and record exact commands/results.
-- [ ] T024 Review the full diff against `specs/004-catalog-media/quickstart.md`; leave all acceptance/runtime scenarios prepared but unexecuted for Owner VALIDATE.
+- [x] T022 Run only the focused isolated unit tests in `tests/unit/catalog-media-validation.test.ts`, `tests/unit/catalog-media-projection.test.ts`, `tests/unit/catalog-integrity.test.ts`, `tests/unit/public-catalog.test.ts`, and `tests/unit/public-collections.test.ts`; record exact commands and results for the IMPLEMENT SHA in the delivery report.
+- [x] T023 Inspect and run only individually selected non-runtime source/document checks for `server/src/content-types/`, `server/src/services/`, `specs/001-commerce-catalog/contracts/openapi.yaml`, `specs/003-product-collections/contracts/openapi.yaml`, and `README.md`; ensure no aggregate command invokes builds, integration tests, services, or databases, and record exact commands/results.
+- [x] T024 Review the full diff against `specs/004-catalog-media/quickstart.md`; leave all acceptance/runtime scenarios prepared but unexecuted for Owner VALIDATE.
 
 ## Dependencies and execution order
 

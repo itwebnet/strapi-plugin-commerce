@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eligibleCategory, eligibleVariant, paginate, projectProduct, readPublicCatalog } from '../../server/src/services/public-catalog';
+import { eligibleCategory, eligibleVariant, paginate, projectProduct, projectPublicMedia, readPublicCatalog } from '../../server/src/services/public-catalog';
 import { UIDS } from '../../server/src/uids';
 import catalogController from '../../server/src/controllers/catalog';
 import { apparelCategory, apparelProduct, apparelVariant, definitions } from './fixtures/catalog';
@@ -12,9 +12,30 @@ test('eligible public DTOs include only complete published-chain data and omit p
   assert.equal(dto.variants[0].availability, 'available');
   assert.equal('id' in dto, false);
   assert.equal('publishedAt' in dto, false);
-  assert.deepEqual(Object.keys(dto).sort(), ['attributes', 'category', 'documentId', 'name', 'variants']);
+  assert.deepEqual(Object.keys(dto).sort(), ['attributes', 'category', 'documentId', 'media', 'name', 'variants']);
+  assert.deepEqual(dto.media, []);
+  assert.deepEqual(dto.category.media, []);
+  assert.deepEqual(dto.variants[0].media, []);
   assert.equal('collections' in dto, false);
   assert.equal('collectionMembershipIds' in dto, false);
+});
+
+test('ordered public media projection omits inaccessible items and exposes only allowlisted metadata', () => {
+  const media = projectPublicMedia([
+    { id: 1, provider: 'local', url: '/uploads/first.webp', mime: 'image/webp', alternativeText: 'First', width: 10, height: 20 },
+    { id: 2, provider: 'local', url: '/uploads/private.mp4', mime: 'video/mp4', isUrlSigned: true },
+    { id: 3, provider: 'local', url: '/uploads/second.mp4', mime: 'video/mp4', caption: 'Second' },
+  ], { configuredProvider: 'local', providerIsPrivate: false });
+  assert.deepEqual(media, [
+    { type: 'image', url: '/uploads/first.webp', mime: 'image/webp', alternativeText: 'First', caption: null, width: 10, height: 20 },
+    { type: 'video', url: '/uploads/second.mp4', mime: 'video/mp4', alternativeText: null, caption: 'Second', width: null, height: null },
+  ]);
+  assert.deepEqual(projectPublicMedia([
+    { provider: 'local', url: '/uploads/image.webp', mime: 'image/webp' },
+    { provider: 'local', url: '/uploads/video.mp4', mime: 'video/mp4' },
+  ], { configuredProvider: 'local', providerIsPrivate: false }, ['image']).map((item) => item.type), ['image']);
+  assert.deepEqual(projectPublicMedia([{ provider: 'local', url: '/uploads/one.webp', mime: 'image/webp' }],
+    { configuredProvider: 'local', providerIsPrivate: true }), []);
 });
 
 test('invalid category or missing complete variant hides the product', () => {
@@ -45,17 +66,20 @@ test('a variant of another logical product is not projected under a caller-suppl
 
 test('public reads use root published queries and actual physical parent links, sanitizing each model', async () => {
   const publishedAt = '2026-12-21T00:00:00.000Z';
-  const category = { ...apparelCategory, id: 11, publishedAt };
+  const category = { ...apparelCategory, id: 11, publishedAt, media: [{ id: 1, provider: 'local', url: '/uploads/cat.webp', mime: 'image/webp' }] };
   const draftCategory = { ...category, id: 12, publishedAt: null };
-  const product = { ...apparelProduct, id: 21, publishedAt, category, variants: undefined };
+  const product = { ...apparelProduct, id: 21, publishedAt, category, variants: undefined,
+    media: [{ id: 3, provider: 'local', url: '/uploads/product.webp', mime: 'image/webp' }] };
   const draftParentProduct = { ...product, id: 22, documentId: 'hidden-product', category: draftCategory };
   const draftProduct = { ...product, id: 23, publishedAt: null };
-  const variant = { ...apparelVariant, id: 31, publishedAt, product };
+  const variant = { ...apparelVariant, id: 31, publishedAt, product,
+    media: [{ id: 2, provider: 'local', url: '/uploads/variant.webp', mime: 'image/webp' }] };
   const rows: Record<string, any[]> = {
     [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
     [UIDS.category]: [category, draftCategory],
     [UIDS.product]: [product, draftParentProduct, draftProduct],
-    [UIDS.variant]: [variant, { ...variant, id: 32, documentId: 'draft-variant', publishedAt: null },
+    [UIDS.variant]: [variant, { ...variant, id: 32, documentId: 'draft-variant', publishedAt: null,
+      media: [{ id: 4, provider: 'local', url: '/uploads/draft-only.webp', mime: 'image/webp' }] },
       { ...variant, id: 33, documentId: 'draft-linked', product: draftProduct },
       { ...variant, id: 34, documentId: 'hidden-variant', product: draftParentProduct }],
   };
@@ -72,6 +96,8 @@ test('public reads use root published queries and actual physical parent links, 
       return rows[uid];
     } }),
     contentTypes: Object.fromEntries(Object.values(UIDS).map((uid) => [uid, uid])),
+    config: { get: (key: string) => key === 'plugin::upload' ? { provider: 'local' } : undefined },
+    plugin: () => ({ provider: { isPrivate: () => false } }),
     contentAPI: { sanitize: { output: async (row: any, model: string) => { sanitized.push(model); return row; } } },
   };
   const result = await readPublicCatalog(strapi, 'products', {});
@@ -79,6 +105,10 @@ test('public reads use root published queries and actual physical parent links, 
   assert.deepEqual(sanitized, [UIDS.category, UIDS.product, UIDS.variant]);
   assert.equal(result.data.length, 1);
   assert.deepEqual(result.data[0].variants.map((v: any) => v.documentId), [variant.documentId]);
+  assert.deepEqual(result.data[0].category.media.map((item: any) => item.url), ['/uploads/cat.webp']);
+  assert.deepEqual(result.data[0].media.map((item: any) => item.url), ['/uploads/product.webp']);
+  assert.deepEqual(result.data[0].variants[0].media.map((item: any) => item.url), ['/uploads/variant.webp']);
+  assert.equal(JSON.stringify(result).includes('draft-only'), false);
 });
 
 test('public eligibility scans beyond the Document Service default page without an arbitrary catalog cap', async () => {

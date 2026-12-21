@@ -3,12 +3,17 @@ info:
   title: Strapi Commerce Public Catalog
   version: 1.0.0
   description: >-
-    PLAN contract proposal, not an implemented API. Anonymous read-only catalog.
+    Anonymous read-only catalog. Implementation and acceptance status are tracked
+    by the Catalog Media feature delivery artifacts.
     All responses use eligible published snapshots and exclude hidden data,
     regardless of caller privilege. Only limit and offset query parameters are
     accepted on lists; detail accepts no query parameters. Unknown keys, including
     status, populate, fields, filters and locale, return 400. Host default REST
     prefix is /api; hosts changing that prefix must document their base URL.
+    Category, Product, and Variant media arrays are always present; local Upload
+    URLs are public paths relative to the configured Strapi base URL. Private,
+    unavailable, or unclassifiable files are omitted, and signed private URLs are
+    never returned.
 servers:
   - url: /api/commerce/catalog
 security: []
@@ -165,7 +170,7 @@ components:
     Category:
       type: object
       additionalProperties: false
-      required: [documentId, name, attributes]
+      required: [documentId, name, attributes, media]
       properties:
         documentId:
           type: string
@@ -175,6 +180,12 @@ components:
           minLength: 1
         attributes:
           $ref: '#/components/schemas/Attributes'
+        media:
+          type: array
+          description: Ordered public images; unavailable or non-public files are omitted.
+          example: []
+          items:
+            $ref: '#/components/schemas/ImageMediaItem'
     Price:
       type: object
       additionalProperties: false
@@ -193,7 +204,7 @@ components:
     Variant:
       type: object
       additionalProperties: false
-      required: [documentId, sku, attributes, price, stock, availability]
+      required: [documentId, sku, attributes, price, stock, availability, media]
       properties:
         documentId:
           type: string
@@ -215,10 +226,30 @@ components:
           type: string
           enum: [available, unavailable]
           description: available iff stock > 0; stock zero is unavailable and remains visible
+        media:
+          type: array
+          description: Ordered public images and videos; unavailable or non-public files are omitted.
+          example:
+            - type: image
+              url: /uploads/synthetic-front.webp
+              mime: image/webp
+              alternativeText: Front view
+              caption: null
+              width: 1200
+              height: 900
+            - type: video
+              url: /uploads/synthetic-demo.mp4
+              mime: video/mp4
+              alternativeText: null
+              caption: Demonstration
+              width: null
+              height: null
+          items:
+            $ref: '#/components/schemas/MediaItem'
     Product:
       type: object
       additionalProperties: false
-      required: [documentId, name, attributes, category, variants]
+      required: [documentId, name, attributes, category, variants, media]
       properties:
         documentId:
           type: string
@@ -235,6 +266,55 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/Variant'
+        media:
+          type: array
+          description: Ordered public images; unavailable or non-public files are omitted.
+          example: []
+          items:
+            $ref: '#/components/schemas/ImageMediaItem'
+    MediaItem:
+      type: object
+      additionalProperties: false
+      required: [type, url, mime, alternativeText, caption, width, height]
+      properties:
+        type:
+          type: string
+          enum: [image, video]
+        url:
+          type: string
+          minLength: 1
+          description: Public Upload URL path, relative to the configured Strapi base URL; never a signed private URL.
+        mime:
+          type: string
+          minLength: 1
+        alternativeText:
+          type: string
+          nullable: true
+        caption:
+          type: string
+          nullable: true
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+      example:
+        type: image
+        url: /uploads/synthetic-front.webp
+        mime: image/webp
+        alternativeText: Front view
+        caption: null
+        width: 1200
+        height: 900
+    ImageMediaItem:
+      allOf:
+        - $ref: '#/components/schemas/MediaItem'
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [image]
     Page:
       type: object
       additionalProperties: false

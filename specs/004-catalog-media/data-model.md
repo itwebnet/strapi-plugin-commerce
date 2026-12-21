@@ -22,7 +22,7 @@ An empty optional association is valid and needs no backfill. On public projecti
 
 `allowedTypes` is configured for the native picker. Because Strapi 5.67.0 core does not apply this restriction to server-side media writes, the plan adds a narrow check at the existing catalog mutation/integrity boundary against the authoritative Upload record MIME. Type mapping is image MIME prefix → `image`; video MIME prefix → `video`. Reject unsupported or missing MIME. The variant permits either mapped type; category/product only `image`.
 
-The public item allowlist is intentionally independent from the persistence model:
+The public item allowlist is intentionally independent from the persistence model. For the verified local provider, `url` is the native `/uploads/...` path relative to the configured Strapi base URL:
 
 ```text
 MediaItem
@@ -35,7 +35,7 @@ MediaItem
   height: integer | null
 ```
 
-Provider-specific fields and file IDs are not exposed by this proposal. Image/video dimensions can be unavailable and are nullable. The `url` is a publicly accessible Upload asset URL. Private or unclassifiable assets are omitted; no private signed URL is generated or returned.
+Provider-specific fields and file IDs are not exposed by this proposal. Image/video dimensions can be unavailable and are nullable. Private or unclassifiable assets are omitted; no private signed URL is generated or returned.
 
 ## Invariants
 

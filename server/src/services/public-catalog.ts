@@ -3,10 +3,33 @@ import { validateAttributeMap, type AttributeDefinition } from './attribute-vali
 import { validateCommercial } from './commercial-validation';
 import { withReadLock } from './catalog-transaction';
 import { validateMembershipSnapshot } from './collection-service';
+import { classifyMediaMime, type CatalogMediaKind } from './catalog-integrity';
 
-export type PublicVariantSource = { documentId: string; sku: string; attributes?: unknown; priceAmount: string; currency: string; stock: number; product?: PublicProductSource };
-export type PublicProductSource = { documentId: string; name: string; attributes?: unknown; category?: PublicCategorySource; variants?: PublicVariantSource[] };
-export type PublicCategorySource = { documentId: string; name: string; attributes?: unknown };
+export type PublicMediaSource = { id?: number; mime?: string; url?: string; provider?: string; isUrlSigned?: boolean;
+  alternativeText?: string | null; caption?: string | null; width?: number | null; height?: number | null };
+export type PublicMediaItem = { type: CatalogMediaKind; url: string; mime: string; alternativeText: string | null;
+  caption: string | null; width: number | null; height: number | null };
+export type PublicMediaPolicy = { configuredProvider?: unknown; providerIsPrivate: boolean };
+export type PublicVariantSource = { documentId: string; sku: string; attributes?: unknown; priceAmount: string; currency: string; stock: number; media?: PublicMediaSource[]; product?: PublicProductSource };
+export type PublicProductSource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[]; category?: PublicCategorySource; variants?: PublicVariantSource[] };
+export type PublicCategorySource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[] };
+
+/** Local Upload URLs are public only when both the configured and stored provider are local and the native provider is not private. */
+export function projectPublicMedia(files: unknown, policy?: PublicMediaPolicy,
+  allowedKinds: readonly CatalogMediaKind[] = ['image', 'video']): PublicMediaItem[] {
+  if (!Array.isArray(files) || policy?.configuredProvider !== 'local' || policy.providerIsPrivate !== false) return [];
+  const result: PublicMediaItem[] = [];
+  for (const file of files as PublicMediaSource[]) {
+    if (!file || file.provider !== 'local' || file.isUrlSigned === true || typeof file.url !== 'string' ||
+      !/^\/uploads\/[^/?#]+$/.test(file.url) || typeof file.mime !== 'string') continue;
+    const type = classifyMediaMime(file.mime);
+    if (!type || !allowedKinds.includes(type)) continue;
+    result.push({ type, url: file.url, mime: file.mime, alternativeText: file.alternativeText ?? null,
+      caption: file.caption ?? null, width: Number.isSafeInteger(file.width) ? file.width! : null,
+      height: Number.isSafeInteger(file.height) ? file.height! : null });
+  }
+  return result;
+}
 
 export function eligibleCategory(category: PublicCategorySource | undefined, definitions: AttributeDefinition[]): category is PublicCategorySource {
   return Boolean(category && typeof category.name === 'string' && category.name.trim() &&
@@ -20,25 +43,26 @@ export function eligibleVariant(variant: PublicVariantSource, definitions: Attri
       validateAttributeMap(variant.product.attributes, definitions, variant.product.category.documentId, 'product', true).length === 0);
 }
 
-export function projectVariant(variant: PublicVariantSource): Record<string, unknown> {
+export function projectVariant(variant: PublicVariantSource, mediaPolicy?: PublicMediaPolicy): Record<string, unknown> {
   return { documentId: variant.documentId, sku: variant.sku, attributes: variant.attributes ?? {},
     price: { amount: variant.priceAmount, currency: variant.currency }, stock: variant.stock,
-    availability: variant.stock > 0 ? 'available' : 'unavailable' };
+    availability: variant.stock > 0 ? 'available' : 'unavailable', media: projectPublicMedia(variant.media, mediaPolicy) };
 }
 
-export function projectCategory(category: PublicCategorySource): Record<string, unknown> {
-  return { documentId: category.documentId, name: category.name, attributes: category.attributes ?? {} };
+export function projectCategory(category: PublicCategorySource, mediaPolicy?: PublicMediaPolicy): Record<string, unknown> {
+  return { documentId: category.documentId, name: category.name, attributes: category.attributes ?? {},
+    media: projectPublicMedia(category.media, mediaPolicy, ['image']) };
 }
 
-export function projectProduct(product: PublicProductSource, definitions: AttributeDefinition[]): Record<string, unknown> | undefined {
+export function projectProduct(product: PublicProductSource, definitions: AttributeDefinition[], mediaPolicy?: PublicMediaPolicy): Record<string, unknown> | undefined {
   if (!eligibleCategory(product.category, definitions) || typeof product.name !== 'string' || !product.name.trim()) return undefined;
   if (validateAttributeMap(product.attributes, definitions, product.category.documentId, 'product', true).length) return undefined;
   const variants = (product.variants ?? []).filter((variant) => variant.product?.documentId === product.documentId &&
     eligibleVariant(variant, definitions))
-    .sort((a, b) => a.documentId.localeCompare(b.documentId)).map(projectVariant);
+    .sort((a, b) => a.documentId.localeCompare(b.documentId)).map((variant) => projectVariant(variant, mediaPolicy));
   if (!variants.length) return undefined;
   return { documentId: product.documentId, name: product.name, attributes: product.attributes ?? {},
-    category: projectCategory(product.category), variants };
+    category: projectCategory(product.category, mediaPolicy), variants, media: projectPublicMedia(product.media, mediaPolicy, ['image']) };
 }
 
 export function paginate<T>(items: T[], limit: number, offset: number): { data: T[]; meta: { limit: number; offset: number; hasMore: boolean } } {
@@ -68,8 +92,9 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
       }
       return paginate(collections.sort((a, b) => a.documentId.localeCompare(b.documentId)), args.limit ?? 25, args.offset ?? 0);
     }
+    const mediaPolicy = await resolveMediaPolicy(strapi);
     const definitions = definitionsFor(await findAll(strapi, UIDS.definition, { populate: { category: true } }));
-    const rawCategories = await findAll(strapi, UIDS.category, { status: 'published' });
+    const rawCategories = await findAll(strapi, UIDS.category, { status: 'published', populate: { media: true } });
     // Match physical published relations as well as logical identity. Do not
     // reconstruct missing links or accept a draft row of the same document.
     const categories = new Map<number, PublicCategorySource>();
@@ -81,7 +106,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
       }
     }
     if (kind === 'categories') {
-      const data = [...categories.values()].sort((a, b) => a.documentId.localeCompare(b.documentId)).map(projectCategory);
+      const data = [...categories.values()].sort((a, b) => a.documentId.localeCompare(b.documentId)).map((category) => projectCategory(category, mediaPolicy));
       return paginate(data, args.limit ?? 25, args.offset ?? 0);
     }
     const rawCollections = kind === 'collection' ? await findAll(strapi, UIDS.collection, { status: 'published' }) : [];
@@ -94,7 +119,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
       }
     }
     if (kind === 'collection' && !collections.has(args.documentId ?? '')) return undefined;
-    const rawProducts = await findAll(strapi, UIDS.product, { status: 'published', populate: { category: true } });
+    const rawProducts = await findAll(strapi, UIDS.product, { status: 'published', populate: { category: true, media: true } });
     const products = new Map<number, PublicProductSource>();
     const membershipByProduct = new Map<string, string[]>();
     for (const raw of rawProducts) {
@@ -108,7 +133,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
         membershipByProduct.set(raw.documentId, validateMembershipSnapshot(raw.collectionMembershipIds));
       }
     }
-    const rawVariants = await findAll(strapi, UIDS.variant, { status: 'published', populate: { product: true } });
+    const rawVariants = await findAll(strapi, UIDS.variant, { status: 'published', populate: { product: true, media: true } });
     for (const raw of rawVariants) {
       if (!raw.publishedAt || raw.id == null) continue;
       const product = products.get(raw.product?.id);
@@ -117,7 +142,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
       if (sanitized.documentId !== raw.documentId) continue;
       product.variants!.push({ ...sanitized, product });
     }
-    const projected = [...products.values()].map((product) => projectProduct(product, definitions)).filter(Boolean)
+    const projected = [...products.values()].map((product) => projectProduct(product, definitions, mediaPolicy)).filter(Boolean)
       .sort((a: any, b: any) => a.documentId.localeCompare(b.documentId));
     if (kind === 'product') return projected.find((product: any) => product.documentId === args.documentId);
     if (kind === 'collection') {
@@ -128,4 +153,16 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
     }
     return paginate(projected, args.limit ?? 25, args.offset ?? 0);
   });
+}
+
+async function resolveMediaPolicy(strapi: any): Promise<PublicMediaPolicy> {
+  try {
+    const configuredProvider = strapi.config?.get?.('plugin::upload')?.provider;
+    const provider = strapi.plugin?.('upload')?.provider;
+    if (typeof provider?.isPrivate !== 'function') return { configuredProvider, providerIsPrivate: true };
+    const isPrivate = await provider.isPrivate();
+    return { configuredProvider, providerIsPrivate: isPrivate !== false };
+  } catch {
+    return { providerIsPrivate: true };
+  }
 }

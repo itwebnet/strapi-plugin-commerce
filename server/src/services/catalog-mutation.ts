@@ -2,7 +2,7 @@ import { UIDS } from '../uids';
 import { createHostValidationError, issue, registerValidationContext, type CatalogErrorItem } from './errors';
 import { decodeAttributeMapInput, validateAttributeMap, type AttributeDefinition } from './attribute-validation';
 import { validateCommercial } from './commercial-validation';
-import { findSkuConflict, validateRelationCandidate } from './catalog-integrity';
+import { classifyCatalogUid, findSkuConflict, resolveMediaAssociationIds, validateMediaFileKinds, validateRelationCandidate } from './catalog-integrity';
 import { validateDefinitionSave, validateDefinitionDelete } from './attribute-definition-service';
 import { validateCategory } from './category-service';
 import { validateProduct } from './product-service';
@@ -31,9 +31,9 @@ const inverseFields: Record<string, string[]> = {
 };
 function populateFor(uid: string): Record<string, unknown> {
   if (uid === UIDS.collection) return {};
-  if (uid === UIDS.category) return { products: true };
-  if (uid === UIDS.product) return { category: true, variants: true, collections: true };
-  if (uid === UIDS.variant) return { product: { populate: { category: true } } };
+  if (uid === UIDS.category) return { products: true, media: true };
+  if (uid === UIDS.product) return { category: true, variants: true, collections: true, media: true };
+  if (uid === UIDS.variant) return { product: { populate: { category: true } }, media: true };
   return { category: true };
 }
 
@@ -163,6 +163,23 @@ function relationDocumentId(value: any): string | undefined {
   return undefined;
 }
 
+export async function validateMediaAssociationCandidate(strapi: any, uid: string, currentMedia: unknown,
+  command: unknown, supplied: boolean, publish: boolean): Promise<CatalogErrorItem[]> {
+  const kind = classifyCatalogUid(uid);
+  if (!['category', 'product', 'variant'].includes(kind) || (!supplied && !publish)) return [];
+  const allowed = kind === 'variant' ? ['image', 'video'] as const : ['image'] as const;
+  const ids = resolveMediaAssociationIds(currentMedia, supplied ? command : undefined);
+  if (!ids) return [issue('media', 'Media associations must identify valid Upload files.', 'MEDIA_TYPE_CONFLICT')];
+  if (!ids.length) return [];
+  const rows = await strapi.db.query('plugin::upload.file').findMany({ where: { id: { $in: ids } }, select: ['id', 'mime'] });
+  const byId = new Map<number, { id: number; mime?: string | null }>((rows ?? []).map((row: any) => [Number(row.id), row]));
+  const files = ids.map((id) => byId.get(id) ?? { id });
+  if (validateMediaFileKinds(files, allowed).length) {
+    return [issue('media', 'Media must reference existing files of an allowed type.', 'MEDIA_TYPE_CONFLICT')];
+  }
+  return [];
+}
+
 async function unchangedInverseEcho(strapi: StrapiLike, uid: string, value: any, current: any): Promise<boolean> {
   const currentIds = [...new Set((current ?? []).map((item: any) => item.documentId).filter(Boolean))].sort();
   const targetIds = async (value: any): Promise<string[] | undefined> => {
@@ -274,6 +291,9 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
     }
   }
   if (!documentId && publish) errors.push(issue('status', 'Create drafts first, then use an authorized Publish action.', 'EXPLICIT_PUBLICATION_REQUIRED'));
+
+  errors.push(...await validateMediaAssociationCandidate(strapi, uid, current?.media, data.media,
+    Object.hasOwn(data, 'media'), publish));
 
   if (uid === UIDS.category) {
     const categoryId = clone ? '__new__' : documentId ?? '__new__';

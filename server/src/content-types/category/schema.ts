@@ -8,6 +8,7 @@ export default {
   attributes: {
     name: { type: 'string' },
     attributes: { type: 'json', customField: 'plugin::commerce.attributes-editor', default: {} },
+    media: { type: 'media', multiple: true, allowedTypes: ['images'] },
     products: { type: 'relation', relation: 'oneToMany', target: 'plugin::commerce.product', mappedBy: 'category' },
   },
 };

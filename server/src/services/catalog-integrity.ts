@@ -11,6 +11,73 @@ export function classifyCatalogUid(uid: string): CatalogRecordKind {
   return 'unknown';
 }
 
+export type CatalogMediaKind = 'image' | 'video';
+export function classifyMediaMime(mime: unknown): CatalogMediaKind | undefined {
+  if (typeof mime !== 'string') return undefined;
+  const normalized = mime.split(';', 1)[0].trim().toLowerCase();
+  if (/^image\/[^/\s]+$/.test(normalized)) return 'image';
+  if (/^video\/[^/\s]+$/.test(normalized)) return 'video';
+  return undefined;
+}
+
+export type CatalogMediaFile = { id: number; mime?: string | null };
+export function validateMediaFileKinds(files: CatalogMediaFile[], allowed: readonly CatalogMediaKind[]): Array<{ id: number; reason: 'missing-mime' | 'unsupported' | 'disallowed' }> {
+  const errors: Array<{ id: number; reason: 'missing-mime' | 'unsupported' | 'disallowed' }> = [];
+  for (const file of files) {
+    if (typeof file.mime !== 'string' || !file.mime.trim()) {
+      errors.push({ id: file.id, reason: 'missing-mime' });
+      continue;
+    }
+    const kind = classifyMediaMime(file.mime);
+    if (!kind) errors.push({ id: file.id, reason: 'unsupported' });
+    else if (!allowed.includes(kind)) errors.push({ id: file.id, reason: 'disallowed' });
+  }
+  return errors;
+}
+
+function mediaId(value: unknown): number | undefined {
+  const candidate = value && typeof value === 'object' && !Array.isArray(value) ? (value as any).id : value;
+  if (typeof candidate === 'number' && Number.isSafeInteger(candidate) && candidate > 0) return candidate;
+  if (typeof candidate === 'string' && /^[1-9][0-9]*$/.test(candidate)) {
+    const parsed = Number(candidate);
+    return Number.isSafeInteger(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function mediaIdList(value: unknown): number[] | undefined {
+  if (value === null || value === undefined) return [];
+  const items = Array.isArray(value) ? value : [value];
+  const ids = items.map(mediaId);
+  if (ids.some((id) => id === undefined)) return undefined;
+  return [...new Set(ids as number[])];
+}
+
+/** Resolve a native media relation replacement or connect/disconnect payload, retaining existing order. */
+export function resolveMediaAssociationIds(current: unknown, command: unknown): number[] | undefined {
+  const currentIds = mediaIdList(current);
+  if (!currentIds) return undefined;
+  if (command === undefined) return currentIds;
+  if (command === null) return [];
+  if (Array.isArray(command) || typeof command !== 'object') return mediaIdList(command);
+  const input = command as Record<string, unknown>;
+  const hasSet = Object.hasOwn(input, 'set');
+  const hasConnect = Object.hasOwn(input, 'connect');
+  const hasDisconnect = Object.hasOwn(input, 'disconnect');
+  if (!hasSet && !hasConnect && !hasDisconnect) return mediaIdList(command);
+  if (hasSet) {
+    if (hasConnect || hasDisconnect) return undefined;
+    return mediaIdList(input.set);
+  }
+  const connect = mediaIdList(input.connect);
+  const disconnect = mediaIdList(input.disconnect);
+  if (!connect || !disconnect) return undefined;
+  const removed = new Set(disconnect);
+  const next = currentIds.filter((id) => !removed.has(id));
+  for (const id of connect) if (!next.includes(id)) next.push(id);
+  return next;
+}
+
 export type RelationTarget = { documentId?: string; id?: number | string; status?: string };
 export type RelationValue = RelationTarget | string | number;
 type RelationInput = RelationValue | RelationValue[];

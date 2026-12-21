@@ -40,6 +40,9 @@ test('public collection detail uses published snapshot membership, publication g
   const result = await readPublicCatalog(strapi, 'collection', { documentId: 'collection-a', limit: 1 });
   assert.equal(result.data.documentId, 'collection-a');
   assert.equal(result.data.products[0].documentId, apparelProduct.documentId);
+  assert.deepEqual(result.data.products[0].media, []);
+  assert.deepEqual(result.data.products[0].category.media, []);
+  assert.deepEqual(result.data.products[0].variants[0].media, []);
   assert.equal(result.meta.hasMore, false);
   assert.equal(JSON.stringify(result).includes('collectionMembershipIds'), false);
   assert.equal(JSON.stringify(result).includes('secret-id'), false);

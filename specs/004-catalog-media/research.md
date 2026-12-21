@@ -6,6 +6,10 @@
 
 ## Findings and design decisions
 
+### DEV provider evidence (T001)
+
+Read-only inspection of `/mnt/build-ssd/Projects/.commerce-validation-f002.w9esmE/upgrade-host` found no provider override in `config/plugins.ts` (its Upload config only sets global MIME security), and no environment-specific plugin configuration files. The host pins `@strapi/strapi`, `@strapi/upload`, and installed `@strapi/provider-upload-local` to `5.67.0`. Strapi Upload's 5.67.0 defaults set `provider: 'local'`; the local provider writes files under the host public `uploads` directory and returns `/uploads/<hash><ext>`. Upload registers that path as an unauthenticated `koa-static` route. The provider inherits Upload's base `isPrivate()` implementation, which returns `false`; Strapi calls `getSignedUrl()` only when `isPrivate()` is true and the file's provider matches configured provider. Evidence is source/configuration only: no `.env` values were read, no host service was started, and no runtime provider state or actual file response was observed. For this verified DEV configuration, local-provider media are public by the native Strapi mechanism. A file whose stored provider differs from configured `local` is not established as public by these sources and must be omitted. This evidence does not claim public accessibility for a later host/provider/configuration.
+
 ### Native fields, Content Manager, and order
 
 Strapi's media attribute supports `multiple` and `allowedTypes`; installed type declaration is `node_modules/@strapi/types/dist/schema/attribute/definitions/media.d.ts`. The Upload picker filters additions by allowed MIME (`node_modules/@strapi/upload/dist/admin/components/AssetPickerDialog/PickerSelectionProvider.mjs`) and uses array append and `moveFile` reorder operations (`pickerSelection.mjs`). Official Content Manager documentation describes drag/drop order for multiple media fields. Therefore the minimum data model is one native multiple media attribute per catalog owner, with no custom ordering table. The user-approved `media` API order follows the native relation order.
@@ -32,7 +36,7 @@ The plugin can omit an association whose file row/relation is absent or not read
 
 The Feature 001 OpenAPI schemas use `additionalProperties: false`, so unconditionally adding `media` can break strict consumers despite being conceptually additive. Owner chose an always-present `media` field on category/product/variant objects, including `[]` for no or filtered assets. Update canonical OpenAPI schemas and examples; strict legacy consumers must update their schemas. Collection detail uses the same nested product projection; collection list remains unchanged. No include parameter is introduced.
 
-The projection allowlist is `type`, `url`, `mime`, `alternativeText`, `caption`, `width`, and `height`. It omits database IDs, provider identity/metadata, storage keys, folders, hashes, and unrelated upload internals. Text metadata and dimensions are nullable when Strapi has no value. Type is normalized to `image` or `video` from authoritative MIME.
+The projection allowlist is `type`, `url`, `mime`, `alternativeText`, `caption`, `width`, and `height`. It omits database IDs, provider identity/metadata, storage keys, folders, hashes, and unrelated upload internals. Text metadata and dimensions are nullable when Strapi has no value. Type is normalized to `image` or `video` from authoritative MIME. The verified local provider returns `/uploads/...`; public clients resolve this path relative to the configured Strapi base URL. The projector does not construct an absolute URL from request headers or provider metadata.
 
 ### Permissions
 
@@ -56,4 +60,4 @@ Optional media associations require no backfill: legacy entries have no associat
 - No Strapi host, runtime, database, build, or tests were started/run. Source evidence does not establish integration behavior for this plugin.
 - Native Upload deletion can sever published links immediately. User clarification specifies API handling but does not restore deleted asset relations; this is a documented operational limitation.
 - External storage outages and URL expiry after response cannot be detected without remote checks.
-- Owner approved always-present media and the strict consumer compatibility tradeoff. Exact metadata fields remain part of the PLAN approval. Provider public-access detection must be verified against pinned host source/configuration before implementation; do not assume URL presence establishes public access.
+- Owner approved always-present media and the strict consumer compatibility tradeoff. The local-provider output format and `isPrivate` mechanism were verified for the named DEV host during T001; other providers remain unsupported and must not be inferred public from URL presence.

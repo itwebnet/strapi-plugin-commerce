@@ -17,3 +17,15 @@ On an existing installation, use **Configure the view → Relation open behavior
 → Navigate to page** for Category, Product, Variant and Attribute Definition.
 Edit characteristics on the full entry page, not in the relation modal; the
 pinned Strapi context does not identify the modal's current document.
+
+Categories and products support ordered image galleries; variants support an
+ordered list of images and video. Manage these optional associations with the
+standard Strapi Media Library and Content Manager. Changes follow the owning
+entry's Draft & Publish lifecycle. Public catalog Category, Product and Variant
+objects always include a `media` array, including `[]` when no associated file
+is publicly available. Each item contains `type`, `url`, `mime`, `alternativeText`,
+`caption`, `width` and `height`. Local Upload URLs are `/uploads/...` paths
+relative to the configured Strapi base URL. Missing, private, unsupported or
+unclassifiable files are omitted; the public API does not return signed private
+URLs. See [the canonical Catalog API schema](specs/001-commerce-catalog/contracts/openapi.yaml)
+and [collection response schema](specs/003-product-collections/contracts/openapi.yaml).

@@ -1,6 +1,6 @@
 # Public Catalog Media Contract (Proposal)
 
-This contract is an architecture proposal for review. Owner approved always-present media and accepted the strict consumer schema update. Exact metadata fields remain subject to PLAN approval before TASKS.
+This contract reflects the Owner-approved always-present media policy and strict consumer schema update from PLAN. The public fields are documented below.
 
 ## Response compatibility
 
@@ -17,7 +17,7 @@ Every relevant category, product, and variant object has a `media` array in ever
   "media": [
     {
       "type": "image",
-      "url": "https://media.example.test/catalog/item.webp",
+      "url": "/uploads/item.webp",
       "mime": "image/webp",
       "alternativeText": "Blue product viewed from the front",
       "caption": null,
@@ -26,7 +26,7 @@ Every relevant category, product, and variant object has a `media` array in ever
     },
     {
       "type": "video",
-      "url": "https://media.example.test/catalog/demo.mp4",
+      "url": "/uploads/demo.mp4",
       "mime": "video/mp4",
       "alternativeText": null,
       "caption": "Product demonstration",
@@ -42,7 +42,7 @@ Every relevant category, product, and variant object has a `media` array in ever
 | Field | Type | Meaning |
 |---|---|---|
 | `type` | `image` or `video` | Normalized from authoritative Upload MIME. |
-| `url` | string | Publicly accessible Upload asset URL; never a signed private URL. |
+| `url` | string | Public local Upload path such as `/uploads/file.webp`, relative to the configured Strapi base URL. Never return a signed private URL. |
 | `mime` | string | Upload MIME type. |
 | `alternativeText` | string or null | Accessible description maintained in Media Library. |
 | `caption` | string or null | Optional asset caption. |

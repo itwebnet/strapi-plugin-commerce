@@ -9,6 +9,7 @@ export default {
     product: { type: 'relation', relation: 'manyToOne', target: 'plugin::commerce.product', inversedBy: 'variants', required: true },
     sku: { type: 'string' },
     attributes: { type: 'json', customField: 'plugin::commerce.attributes-editor', default: {} },
+    media: { type: 'media', multiple: true, allowedTypes: ['images', 'videos'] },
     priceAmount: { type: 'text' },
     currency: { type: 'string' },
     stock: { type: 'integer' },

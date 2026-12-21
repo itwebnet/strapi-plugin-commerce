@@ -9,6 +9,7 @@ export default {
     category: { type: 'relation', relation: 'manyToOne', target: 'plugin::commerce.category', inversedBy: 'products', required: true },
     name: { type: 'string' },
     attributes: { type: 'json', customField: 'plugin::commerce.attributes-editor', default: {} },
+    media: { type: 'media', multiple: true, allowedTypes: ['images'] },
     variants: { type: 'relation', relation: 'oneToMany', target: 'plugin::commerce.variant', mappedBy: 'product' },
     collections: { type: 'relation', relation: 'manyToMany', target: 'plugin::commerce.collection' },
     collectionMembershipIds: { type: 'json', private: true },

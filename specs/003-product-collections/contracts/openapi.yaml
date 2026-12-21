@@ -5,7 +5,9 @@ info:
   description: >-
     Approved additive anonymous read-only API alongside Feature 001.
     Only eligible published snapshots are returned regardless of caller privilege.
-    Existing category/product routes and Product DTOs are unchanged.
+    Existing category/product routes and established Product fields remain
+    unchanged; Product now includes required media arrays defined by the canonical
+    Feature 001 Category, Product, and Variant schemas.
     Both routes accept only single limit/offset parameters. Unknown keys including
     status, populate, fields, filters, sort and locale return 400. Integer strings
     must match ^(0|[1-9][0-9]*)$ and remain in the declared safe ranges;
@@ -68,8 +70,10 @@ paths:
         Filter eligibility and membership, deduplicate by Product documentId and
         order by the existing ascending documentId comparator before pagination
         and hasMore. Product and Variant DTOs are exactly Feature 001, including
-        exact price strings and zero-stock visibility. Empty collections return
-        200 with products [] and hasMore false. Unknown, unpublished, deleted or
+        exact price strings and zero-stock visibility, plus required ordered media
+        arrays (empty arrays are returned as []). Nested media omits unavailable,
+        private, or unclassifiable assets and never includes signed private URLs.
+        Empty collections return 200 with products [] and hasMore false. Unknown, unpublished, deleted or
         otherwise unavailable collections share the same generic 404. One shared
         catalog lock covers the entire result; separate requests are not a snapshot.
       parameters:
@@ -111,9 +115,26 @@ paths:
                     $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page'
               example:
                 data:
-                  documentId: synthetic-empty-collection
+                  documentId: synthetic-media-collection
                   name: Seasonal selection
-                  products: []
+                  products:
+                    - documentId: synthetic-product
+                      name: Synthetic product
+                      attributes: { material: synthetic_cotton }
+                      category:
+                        documentId: synthetic-category
+                        name: Synthetic category
+                        attributes: { department: synthetic_apparel }
+                        media: []
+                      variants:
+                        - documentId: synthetic-variant
+                          sku: SYN-001
+                          attributes: { size: M }
+                          price: { amount: '49.90', currency: USD }
+                          stock: 0
+                          availability: unavailable
+                          media: []
+                      media: []
                 meta: { limit: 25, offset: 0, hasMore: false }
         '400':
           $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
