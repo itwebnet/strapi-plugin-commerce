@@ -14,6 +14,7 @@ The pinned Content Manager collection controller accepts these routes:
 | --- | --- |
 | Create draft | `POST /content-manager/collection-types/:model` |
 | Read | `GET /content-manager/collection-types/:model/:documentId?status=draft` |
+| Existing relations | `GET /content-manager/relations/:model/:documentId/:targetField` |
 | Save draft | `PUT /content-manager/collection-types/:model/:documentId` |
 | Publish or save-and-publish | `POST /content-manager/collection-types/:model/:documentId/actions/publish` |
 | Unpublish | `POST /content-manager/collection-types/:model/:documentId/actions/unpublish` |
@@ -59,7 +60,12 @@ single Content Manager request. Ordinary native create/save forces draft even if
 `status: "published"`. Direct **Document Service** create with published status
 must fail closed; the initialized-host PostgreSQL harness exercises that path.
 For a missing published version, the native detail endpoint may return HTTP 200
-with empty `data` rather than HTTP 404.
+with empty `data` rather than HTTP 404. Native detail responses represent relations
+as counts, not populated document identities. To verify the definition's retained
+category anchor, use the existing-relations endpoint: exactly one linked result
+must have the expected logical `documentId` and `publishedAt: null` before and
+after parent unpublication. Its display `status` may be `published` while the
+linked physical row is the draft.
 
 ## Executable HTTP/RBAC checks
 
@@ -114,8 +120,8 @@ each rejection, capture synthetic before/after state and prove no selected
 member partially committed. Repeat with definition type/key/level/category/
 requiredness edits, parent relations by both documentId and physical row ID,
 conflicting relation commands, unchanged inverse echoes, and parent
-unpublish/republish. Direct detail/read values must show retained draft anchors
-and no published descendant fallback.
+unpublish/republish. Use existing-relations reads to show retained draft anchors
+and public detail reads to show no published descendant fallback.
 
 Use `postgres/catalog-transaction.acceptance.md` for lock, nested savepoint,
 outer transaction, and independent connection evidence. Do not copy credentials,

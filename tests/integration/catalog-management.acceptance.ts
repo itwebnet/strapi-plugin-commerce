@@ -189,17 +189,25 @@ export async function runCatalogManagementHttpAcceptance(baseUrl: string): Promi
     adminToken, 'POST', {});
   assert.equal(republish.response.status, 200, 'native variant republish must retain its parent chain');
 
-  const definitionBeforeUnpublish = payloadData((await request(root,
-    `/content-manager/collection-types/${uid.definition}/${encodeURIComponent(definitionId)}`, adminToken)).json);
-  assert.equal(definitionBeforeUnpublish.category?.documentId, categoryId, 'definition must point to its logical category');
+  // Native Content Manager detail represents relations as counts; the
+  // dedicated existing-relations endpoint exposes the linked draft row.
+  const definitionRelationPath = `/content-manager/relations/${uid.definition}/${encodeURIComponent(definitionId)}/category?page=1&pageSize=5`;
+  const assertDefinitionAnchor = async (label: string): Promise<void> => {
+    const relation = await request(root, definitionRelationPath, adminToken);
+    assert.equal(relation.response.status, 200, label);
+    assert.ok(Array.isArray(relation.json?.results), label);
+    assert.equal(relation.json.pagination?.total, 1, label);
+    assert.equal(relation.json.results.length, 1, label);
+    assert.equal(relation.json.results[0].documentId, categoryId, label);
+    assert.equal(relation.json.results[0].publishedAt, null, label);
+  };
+  await assertDefinitionAnchor('definition must point to its logical category draft');
   const visibleBeforeParentChange = await request(root, `/api/commerce/catalog/products/${encodeURIComponent(productId)}`);
   assert.equal(visibleBeforeParentChange.response.status, 200, 'synthetic chain must be public before parent transition');
   const categoryUnpublish = await request(root, `/content-manager/collection-types/${uid.category}/${encodeURIComponent(categoryId)}/actions/unpublish`,
     adminToken, 'POST', {});
   assert.equal(categoryUnpublish.response.status, 200);
-  const definitionAfterUnpublish = payloadData((await request(root,
-    `/content-manager/collection-types/${uid.definition}/${encodeURIComponent(definitionId)}`, adminToken)).json);
-  assert.equal(definitionAfterUnpublish.category?.documentId, categoryId, 'definition category anchor must survive parent unpublish');
+  await assertDefinitionAnchor('definition category draft anchor must survive parent unpublish');
   const hiddenDuringUnpublish = await request(root, `/api/commerce/catalog/products/${encodeURIComponent(productId)}`);
   assert.equal(hiddenDuringUnpublish.response.status, 404);
   const categoryRepublish = await request(root, `/content-manager/collection-types/${uid.category}/${encodeURIComponent(categoryId)}/actions/publish`,
