@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Button, Checkbox, Field, Flex, SingleSelect, SingleSelectOption, TextInput, Typography } from '@strapi/design-system';
 import { useField, useForm, type InputProps } from '@strapi/strapi/admin';
 import { errorText, parseScalar, removeListItem, removeRawListInput, type AttributeKind } from '../utils/attribute-editor';
 
@@ -39,36 +40,46 @@ export function AllowedValuesInput(props: InputProps) {
       ? Object.fromEntries(Object.entries(old).filter(([key]) => Number(key) !== index))
       : { ...old, [index]: raw });
   };
-  return <div>
-    {!type && <p role="alert">Select a supported live value type before configuring allowed values.</p>}
-    {malformed && <p role="alert">The stored allowed-value list is malformed and was retained.</p>}
-    <label><input type="checkbox" disabled={disabled} checked={values !== null}
-      onChange={(event) => {
-        setValues(event.currentTarget.checked ? [] : null);
-        setRawInputs({});
-      }} /> Configure allowed values</label>
-    {values !== null && type && <div>
+  return <Flex direction="column" alignItems="stretch" gap={3}>
+    {!type && <Typography textColor="danger600" role="alert">Select a supported live value type before configuring allowed values.</Typography>}
+    {malformed && <Typography textColor="danger600" role="alert">The stored allowed-value list is malformed and was retained.</Typography>}
+    <Field.Root name={props.name} error={field.rawError ? errorText(field.rawError) : undefined}>
+      <Field.Label>Allowed values</Field.Label>
+      <Checkbox disabled={disabled} checked={values !== null}
+        onCheckedChange={(checked) => {
+          setValues(checked === true ? [] : null);
+          setRawInputs({});
+        }}>Configure allowed values</Checkbox>
+      <Field.Error />
+    </Field.Root>
+    {values !== null && type && <Flex direction="column" alignItems="stretch" gap={3}>
       {values.map((value, index) => {
         const invalid = value === null || (type === 'string' ? typeof value !== 'string'
           : type === 'boolean' ? typeof value !== 'boolean'
             : typeof value !== 'number' || (type === 'integer' && !Number.isSafeInteger(value)) || (type === 'number' && !Number.isFinite(value)));
-        return <div key={index}>
-          {type === 'boolean' ? <select disabled={disabled} value={typeof value === 'boolean' ? String(value) : 'invalid'} aria-invalid={invalid} onChange={(event) => {
-            if (event.currentTarget.value !== 'invalid') update(index, event.currentTarget.value);
-          }}>
-            {invalid && <option value="invalid" disabled>Invalid stored value: {String(rawInputs[index] ?? value)}</option>}
-            <option value="true">true</option><option value="false">false</option>
-          </select> : <input disabled={disabled} type="text" aria-invalid={invalid} value={rawInputs[index] ?? (value === null ? '' : String(value))} onChange={(event) => update(index, event.currentTarget.value)} />}
-          {invalid && <small role="alert">Repair this allowed value before saving the definition.</small>}
-          <button type="button" disabled={disabled} onClick={() => {
+        return <Flex key={index} alignItems="flex-end" gap={2}>
+          <Flex direction="column" alignItems="stretch" flex={1}>
+            <Field.Root name={`${props.name}.${index}`} error={invalid ? 'Repair this allowed value before saving the definition.' : undefined}>
+              <Field.Label>Value {index + 1}</Field.Label>
+              {type === 'boolean' ? <SingleSelect disabled={disabled} value={typeof value === 'boolean' ? String(value) : 'invalid'} onChange={(selected) => {
+                if (selected !== 'invalid') update(index, String(selected));
+              }}>
+                {invalid && <SingleSelectOption value="invalid" disabled>Invalid stored value: {String(rawInputs[index] ?? value)}</SingleSelectOption>}
+                <SingleSelectOption value="true">true</SingleSelectOption><SingleSelectOption value="false">false</SingleSelectOption>
+              </SingleSelect> : <TextInput disabled={disabled} value={rawInputs[index] ?? (value === null ? '' : String(value))} onChange={(event) => update(index, event.currentTarget.value)} />}
+              <Field.Error />
+            </Field.Root>
+          </Flex>
+          <Button type="button" variant="tertiary" disabled={disabled} onClick={() => {
             setValues(removeListItem(values, index));
             setRawInputs((old) => removeRawListInput(old, index));
-          }}>Remove</button>
-        </div>;
+          }}>Remove</Button>
+        </Flex>;
       })}
-      <button type="button" disabled={disabled} onClick={add}>Add allowed value</button>
-      {values.length === 0 && <small>The configured list is empty; no supplied value is accepted.</small>}
-    </div>}
-    {Boolean(field.rawError) && <span role="alert">{errorText(field.rawError)}</span>}
-  </div>;
+      <Flex>
+        <Button type="button" variant="secondary" disabled={disabled} onClick={add}>Add allowed value</Button>
+      </Flex>
+      {values.length === 0 && <Typography textColor="neutral600">The configured list is empty; no supplied value is accepted.</Typography>}
+    </Flex>}
+  </Flex>;
 }

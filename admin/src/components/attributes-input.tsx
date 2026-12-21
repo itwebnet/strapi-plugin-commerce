@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Button, Field, Flex, SingleSelect, SingleSelectOption, TextInput, Typography } from '@strapi/design-system';
 import { useField, useForm, type InputProps } from '@strapi/strapi/admin';
 import {
   clearMap,
@@ -37,7 +38,7 @@ export function AttributesInput(props: InputProps) {
     const key = definition.key;
     const value = map[key];
     const present = Object.hasOwn(map, key);
-    if (rawInputs[key] !== undefined) return <input disabled={disabled} type="text" value={rawInputs[key]} aria-invalid="true" onChange={(event) => {
+    if (rawInputs[key] !== undefined) return <TextInput disabled={disabled} value={rawInputs[key]} aria-invalid="true" onChange={(event) => {
       const raw = event.currentTarget.value;
       const parsed = parseScalar(definition.valueType, raw);
       write(editMap(map, key, parsed.valid ? parsed.value : null));
@@ -49,29 +50,30 @@ export function AttributesInput(props: InputProps) {
         scalarCompatible(definition.valueType, option));
       const storedIsOption = present && options.some((option) => choiceToken(option) === choiceToken(value as string | number | boolean));
       const selected = !present ? 'unset' : storedIsOption ? choiceToken(value as string | number | boolean) : 'incompatible';
-      return <select disabled={disabled} value={selected} aria-invalid={present && !storedIsOption} onChange={(event) => {
-        const next = valueFromChoiceToken(event.currentTarget.value, options);
-        if (event.currentTarget.value === 'unset') write(clearMap(map, key));
-        else if (next !== undefined || event.currentTarget.value === choiceToken('')) write(editMap(map, key, next));
+      return <SingleSelect disabled={disabled} value={selected} aria-invalid={present && !storedIsOption} onChange={(selectedValue) => {
+        const token = String(selectedValue);
+        const next = valueFromChoiceToken(token, options);
+        if (token === 'unset') write(clearMap(map, key));
+        else if (next !== undefined || token === choiceToken('')) write(editMap(map, key, next));
       }}>
-        <option value="unset">Unset</option>
-        {selected === 'incompatible' && <option value="incompatible" disabled>Stored value is incompatible: {String(value)}</option>}
-        {options.map((option, index) => <option key={`${choiceToken(option)}:${index}`} value={choiceToken(option)}>{String(option)}</option>)}
-      </select>;
+        <SingleSelectOption value="unset">Unset</SingleSelectOption>
+        {selected === 'incompatible' && <SingleSelectOption value="incompatible" disabled>Stored value is incompatible: {String(value)}</SingleSelectOption>}
+        {options.map((option, index) => <SingleSelectOption key={`${choiceToken(option)}:${index}`} value={choiceToken(option)}>{option === '' ? '(empty string)' : String(option)}</SingleSelectOption>)}
+      </SingleSelect>;
     }
     if (definition.valueType === 'boolean') {
       const selected = !present ? 'unset' : typeof value === 'boolean' ? String(value) : 'incompatible';
-      return <select disabled={disabled} value={selected} aria-invalid={present && typeof value !== 'boolean'} onChange={(event) => {
-        if (event.currentTarget.value === 'unset') write(clearMap(map, key));
-        else write(editMap(map, key, event.currentTarget.value === 'true'));
+      return <SingleSelect disabled={disabled} value={selected} aria-invalid={present && typeof value !== 'boolean'} onChange={(selectedValue) => {
+        if (selectedValue === 'unset') write(clearMap(map, key));
+        else if (selectedValue === 'true' || selectedValue === 'false') write(editMap(map, key, selectedValue === 'true'));
       }}>
-        <option value="unset">Unset</option>
-        {selected === 'incompatible' && <option value="incompatible" disabled>Stored value is incompatible: {String(value)}</option>}
-        <option value="true">true</option><option value="false">false</option>
-      </select>;
+        <SingleSelectOption value="unset">Unset</SingleSelectOption>
+        {selected === 'incompatible' && <SingleSelectOption value="incompatible" disabled>Stored value is incompatible: {String(value)}</SingleSelectOption>}
+        <SingleSelectOption value="true">true</SingleSelectOption><SingleSelectOption value="false">false</SingleSelectOption>
+      </SingleSelect>;
     }
     const compatible = !present || scalarCompatible(definition.valueType, value);
-    return <input disabled={disabled} type="text" value={value === undefined || value === null ? '' : String(value)} aria-invalid={!compatible} onChange={(event) => {
+    return <TextInput disabled={disabled} value={value === undefined || value === null ? '' : String(value)} aria-invalid={!compatible} onChange={(event) => {
       const raw = event.currentTarget.value;
       const parsed = parseScalar(definition.valueType, raw);
       write(editMap(map, key, parsed.valid ? parsed.value : null));
@@ -79,11 +81,11 @@ export function AttributesInput(props: InputProps) {
     }} />;
   };
 
-  return <section aria-label="Attributes editor">
-    {scope.loading && <p>Loading applicable characteristics…</p>}
-    {scope.message && <p role="status">{scope.message}</p>}
-    {malformed && <p role="alert">Stored attributes are malformed. They were retained and cannot be edited until corrected.</p>}
-    {scope.complete && definitions.length === 0 && <p>No readable characteristics are configured.</p>}
+  return <Flex direction="column" alignItems="stretch" gap={4} aria-label="Attributes editor">
+    {scope.loading && <Typography textColor="neutral600">Loading applicable characteristics…</Typography>}
+    {scope.message && <Typography textColor="neutral600" role="status">{scope.message}</Typography>}
+    {malformed && <Typography textColor="danger600" role="alert">Stored attributes are malformed. They were retained and cannot be edited until corrected.</Typography>}
+    {scope.complete && definitions.length === 0 && <Typography textColor="neutral600">No readable characteristics are configured.</Typography>}
     {definitions.map((definition) => {
       const present = Object.hasOwn(map, definition.key);
       const value = map[definition.key];
@@ -91,26 +93,33 @@ export function AttributesInput(props: InputProps) {
       const unlisted = present && value !== null && Array.isArray(definition.allowedValues) &&
         !definition.allowedValues.some((option) => scalarCompatible(definition.valueType, option) && choiceToken(option) === choiceToken(value as string | number | boolean));
       const error = nestedErrorText(field.rawError, definition.key);
-      return <div key={definition.documentId}>
-        <label>{definition.displayName || definition.key} {definition.required ? '(required)' : '(optional)'}
-          <small> {definition.key} · {definition.valueType}</small>{renderControl(definition)}</label>
-        {definition.required && !present && <small>This value is needed before publication.</small>}
-        {(incompatible || unlisted) && <small role="alert">The stored value does not match the current definition. Choose a valid value or clear it.</small>}
-        {error && <p role="alert">{error}</p>}
-        {Array.isArray(definition.allowedValues) && definition.allowedValues.length === 0 && <small>No supplied value is accepted until the list is configured.</small>}
-        <button type="button" disabled={disabled || !present} onClick={() => {
-          write(clearMap(map, definition.key));
-          setRawInputs((old) => Object.fromEntries(Object.entries(old).filter(([key]) => key !== definition.key)));
-        }}>Clear</button>
-      </div>;
+      const message = error || ((incompatible || unlisted || value === null) && present
+        ? 'The stored value does not match the current definition. Choose a valid value or clear it.' : undefined);
+      const hints = [`${definition.key} · ${definition.valueType}`];
+      if (definition.required && !present) hints.push('This value is needed before publication.');
+      if (Array.isArray(definition.allowedValues) && definition.allowedValues.length === 0) hints.push('No supplied value is accepted until the list is configured.');
+      return <Flex key={definition.documentId} direction="column" alignItems="stretch" gap={2}>
+        <Field.Root name={`${props.name}.${definition.key}`} error={message} hint={hints.join(' — ')}>
+          <Field.Label>{definition.displayName || definition.key} {definition.required ? '(required)' : '(optional)'}</Field.Label>
+          <Flex gap={2} alignItems="center">
+            <Flex direction="column" alignItems="stretch" flex={1}>{renderControl(definition)}</Flex>
+            <Button type="button" variant="tertiary" disabled={disabled || !present} onClick={() => {
+              write(clearMap(map, definition.key));
+              setRawInputs((old) => Object.fromEntries(Object.entries(old).filter(([key]) => key !== definition.key)));
+            }}>Clear</Button>
+          </Flex>
+          <Field.Hint />
+          <Field.Error />
+        </Field.Root>
+      </Flex>;
     })}
     {Object.entries(map).filter(([key]) => !definitions.some((definition) => definition.key === key)).map(([key, value]) => (
-      <div key={key}>
-        <span>{key}: {typeof value === 'string' ? value : JSON.stringify(value)}</span>
-        <span>Stored value has no readable applicable definition. Repair it explicitly or clear it.</span>
-        <button type="button" disabled={disabled} onClick={() => write(clearMap(map, key))}>Clear</button>
-      </div>
+      <Flex key={key} direction="column" alignItems="stretch" gap={2}>
+        <Typography>{key}: {typeof value === 'string' ? value : JSON.stringify(value)}</Typography>
+        <Typography textColor="neutral600">Stored value has no readable applicable definition. Repair it explicitly or clear it.</Typography>
+        <Flex><Button type="button" variant="tertiary" disabled={disabled} onClick={() => write(clearMap(map, key))}>Clear</Button></Flex>
+      </Flex>
     ))}
-    {Boolean(field.rawError) && typeof field.rawError === 'string' && <p role="alert">{errorText(field.rawError)}</p>}
-  </section>;
+    {Boolean(field.rawError) && typeof field.rawError === 'string' && <Typography textColor="danger600" role="alert">{errorText(field.rawError)}</Typography>}
+  </Flex>;
 }
