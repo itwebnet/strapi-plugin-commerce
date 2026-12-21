@@ -7,7 +7,7 @@ export default {
   pluginOptions: { 'content-manager': { visible: true }, 'content-type-builder': { visible: false } },
   attributes: {
     name: { type: 'string' },
-    attributes: { type: 'json', default: {} },
+    attributes: { type: 'json', customField: 'plugin::commerce.attributes-editor', default: {} },
     products: { type: 'relation', relation: 'oneToMany', target: 'plugin::commerce.product', mappedBy: 'category' },
   },
 };

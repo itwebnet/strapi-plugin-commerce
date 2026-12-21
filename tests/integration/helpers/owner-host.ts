@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 function command(args: string[]): string {
@@ -15,9 +15,9 @@ export function assertApprovedSource(): { repo: string; sha: string } {
   const branch = command(['-C', repo, 'branch', '--show-current']);
   const head = command(['-C', repo, 'rev-parse', 'HEAD']);
   const remote = command(['-C', repo, 'remote', 'get-url', 'origin']);
-  const remoteSha = command(['-C', repo, 'ls-remote', 'origin', 'refs/heads/001-commerce-catalog']).split('\t')[0];
+  const remoteSha = command(['-C', repo, 'ls-remote', 'origin', 'refs/heads/002-configurable-attribute-editor']).split('\t')[0];
   const status = command(['-C', repo, 'status', '--porcelain']);
-  if (branch !== '001-commerce-catalog' || head !== approved || remoteSha !== approved ||
+  if (branch !== '002-configurable-attribute-editor' || head !== approved || remoteSha !== approved ||
     remote !== 'https://github.com/itwebnet/strapi-plugin-commerce.git' || status !== '') {
     throw new Error('Source guard failed: branch, local/remote SHA, origin or worktree does not match the approved clean revision.');
   }
@@ -82,6 +82,48 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
   try {
     await strapi.load();
     return await callback(strapi);
+  } finally {
+    await strapi.destroy();
+  }
+}
+
+/** Old-artifact capture is deliberately separate from the Feature 002 package guard. */
+export async function captureOwnerUpgradeBaseline(): Promise<void> {
+  if (process.versions.node.split('.')[0] !== '22') throw new Error('Upgrade baseline capture requires the approved Node.js 22 host.');
+  const hostDir = process.env.COMMERCE_UPGRADE_COPY_DIR;
+  const output = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
+  const database = process.env.COMMERCE_DATABASE_NAME;
+  if (!hostDir || !output || !database || !/^commerce_validation_002_[a-z0-9_]+$/.test(database)) {
+    throw new Error('Set the separately approved COMMERCE_UPGRADE_COPY_DIR, COMMERCE_PRE_UPGRADE_CAPTURE_OUT and commerce_validation_002_* database.');
+  }
+  const resolvedHost = path.resolve(hostDir);
+  const resolvedOutput = path.resolve(output);
+  const repo = path.resolve(process.env.COMMERCE_REPO ?? '/mnt/build-ssd/Projects/strapi-plugin-commerce');
+  if (resolvedOutput === repo || resolvedOutput.startsWith(`${repo}${path.sep}`)) throw new Error('Pre-upgrade capture must be stored outside the repository.');
+  const hostRequire = createRequire(path.join(resolvedHost, 'package.json'));
+  if (hostRequire('@strapi/strapi/package.json').version !== '5.67.0') throw new Error('Upgrade copy must use Strapi 5.67.0.');
+  process.chdir(resolvedHost);
+  process.env.ENV_PATH = path.join(resolvedHost, '.env');
+  process.env.NODE_ENV = 'development';
+  const framework = hostRequire('@strapi/strapi');
+  const compiled = await framework.compileStrapi({ appDir: resolvedHost });
+  const strapi = framework.createStrapi(compiled);
+  const config = strapi.config.get('database.connection');
+  if (config?.client !== 'postgres' || config?.connection?.database !== database || config?.connection?.connectionString ||
+    !['127.0.0.1', 'localhost', '::1'].includes(config?.connection?.host)) {
+    throw new Error('Pre-upgrade copy must use an explicit disposable loopback PostgreSQL database.');
+  }
+  try {
+    await strapi.load();
+    const snapshot: Record<string, unknown> = {};
+    for (const uid of ['plugin::commerce.category', 'plugin::commerce.product', 'plugin::commerce.variant']) {
+      for (const status of ['draft', 'published']) snapshot[`${uid}:${status}`] = await strapi.documents(uid).findMany({ status, populate: '*' });
+    }
+    snapshot['plugin::commerce.attribute-definition'] = await strapi.documents('plugin::commerce.attribute-definition').findMany({ populate: '*' });
+    const schema = Object.fromEntries(['plugin::commerce.category', 'plugin::commerce.product', 'plugin::commerce.variant', 'plugin::commerce.attribute-definition']
+      .map((uid) => [uid, strapi.contentTypes[uid].attributes]));
+    writeFileSync(resolvedOutput, `${JSON.stringify({ database, capturedAt: new Date().toISOString(), snapshot, schema }, null, 2)}\n`, { mode: 0o600 });
+    chmodSync(resolvedOutput, 0o600);
   } finally {
     await strapi.destroy();
   }

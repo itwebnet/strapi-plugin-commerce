@@ -1,7 +1,7 @@
 import { validateDefinitionCandidate, validateAttributeMap, type AttributeDefinition, type AttributeLevel } from './attribute-validation';
 import { issue } from './errors';
 
-export type StoredMap = { documentId: string; attributes?: unknown };
+export type StoredMap = { documentId: string; attributes?: unknown; uid?: string; status?: 'draft' | 'published' };
 
 export function validateDefinitionSave(candidate: AttributeDefinition, definitions: AttributeDefinition[], affected: StoredMap[]) {
   const errors = validateDefinitionCandidate(candidate, definitions);
@@ -16,9 +16,12 @@ export function validateDefinitionSave(candidate: AttributeDefinition, definitio
     const map = record.attributes;
     const exists = Boolean(map && typeof map === 'object' && !Array.isArray(map) && Object.hasOwn(map, candidate.key));
     if (requiresNewValue && !exists) {
-      errors.push(issue(`attributes.${candidate.key}`, `Required value is missing from ${record.documentId}.`, 'ATTRIBUTE_DEFINITION_CONFLICT'));
+      errors.push({ ...issue(`attributes.${candidate.key}`, 'A saved catalog record is missing this newly required value.', 'ATTRIBUTE_DEFINITION_CONFLICT'),
+        references: record.uid ? [{ uid: record.uid, documentId: record.documentId, field: 'attributes', status: record.status }] : undefined });
     }
-    errors.push(...validateAttributeMap(map, prospective, candidate.categoryId, candidate.level as AttributeLevel, false));
+    errors.push(...validateAttributeMap(map, prospective, candidate.categoryId, candidate.level as AttributeLevel, false).map((error) => ({
+      ...error, references: record.uid ? [{ uid: record.uid, documentId: record.documentId, field: 'attributes', status: record.status }] : undefined,
+    })));
   }
   return errors;
 }

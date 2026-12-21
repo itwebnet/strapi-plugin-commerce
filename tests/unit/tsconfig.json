@@ -11,5 +11,5 @@
     "outDir": "dist",
     "types": ["node"]
   },
-  "include": ["*.test.ts", "fixtures/**/*.ts", "helpers/**/*.ts", "../../server/src/services/**/*.ts", "../../server/src/uids.ts", "../../server/src/data/iso-4217.json"]
+  "include": ["*.test.ts", "fixtures/**/*.ts", "helpers/**/*.ts", "../../server/src/services/**/*.ts", "../../admin/src/utils/**/*.ts", "../../server/src/uids.ts", "../../server/src/data/iso-4217.json"]
 }

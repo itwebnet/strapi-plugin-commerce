@@ -19,6 +19,16 @@ test('invalid category or missing complete variant hides the product', () => {
   assert.equal(projectProduct({ ...apparelProduct, variants: [] }, definitions), undefined);
 });
 
+test('configured lists affect public eligibility without exposing definition metadata', () => {
+  const listed = definitions.map((definition) => definition.key === 'size' ? { ...definition, allowedValues: ['L'] } : definition);
+  assert.equal(projectProduct(apparelProduct, listed), undefined);
+  const allowed = definitions.map((definition) => definition.key === 'size' ? { ...definition, allowedValues: ['M', 'L'] } : definition);
+  const dto = projectProduct(apparelProduct, allowed)! as any;
+  assert.deepEqual(dto.variants[0].attributes, { size: 'M' });
+  assert.equal(JSON.stringify(dto).includes('allowedValues'), false);
+  assert.equal(JSON.stringify(dto).includes('displayName'), false);
+});
+
 test('zero stock remains visible as unavailable and pagination is performed over supplied eligible items', () => {
   assert.equal(eligibleVariant({ ...apparelVariant, stock: 0, product: apparelProduct }, definitions), true);
   assert.deepEqual(paginate(['a', 'b', 'c'], 1, 1), { data: ['b'], meta: { limit: 1, offset: 1, hasMore: true } });

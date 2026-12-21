@@ -26,6 +26,10 @@ function assertDenied(status: number, label: string): void {
   assert.ok(status === 401 || status === 403, `${label} returned ${status}, expected 401/403`);
 }
 
+function nativeErrorPath(value: unknown): string {
+  return Array.isArray(value) ? value.join('.') : String(value ?? '');
+}
+
 export async function runCatalogManagementHttpAcceptance(baseUrl: string): Promise<void> {
   const adminToken = process.env.COMMERCE_ADMIN_TOKEN;
   const readOnlyToken = process.env.COMMERCE_READONLY_ADMIN_TOKEN;
@@ -71,15 +75,15 @@ export async function runCatalogManagementHttpAcceptance(baseUrl: string): Promi
   assert.equal(rejected.response.status, 400);
   assert.equal(rejected.json?.error?.name, 'ValidationError');
   const errors = rejected.json?.error?.details?.errors;
-  assert.ok(Array.isArray(errors) && errors.some((error: any) => error.path === 'priceAmount' && error.reason === 'INVALID_PRICE'));
-  assert.ok(errors.some((error: any) => error.path === 'stock' && error.reason === 'INVALID_STOCK'));
+  assert.ok(Array.isArray(errors) && errors.some((error: any) => nativeErrorPath(error.path) === 'priceAmount' && error.reason === 'INVALID_PRICE'));
+  assert.ok(errors.some((error: any) => nativeErrorPath(error.path) === 'stock' && error.reason === 'INVALID_STOCK'));
   const after = payloadData((await request(root, variantPath, adminToken)).json);
   for (const key of ['sku', 'attributes', 'priceAmount', 'currency', 'stock', 'product']) assert.deepEqual(after[key], before[key], `${key} changed after rejected save`);
 
   const duplicateClone = await request(root, `/content-manager/collection-types/${uid.variant}/clone/${encodeURIComponent(variantId)}`,
     adminToken, 'POST', {});
   assert.equal(duplicateClone.response.status, 400, 'cloning a variant must reject the duplicate logical SKU');
-  assert.ok(duplicateClone.json?.error?.details?.errors?.some((error: any) => error.path === 'sku' && error.reason === 'SKU_CONFLICT'));
+  assert.ok(duplicateClone.json?.error?.details?.errors?.some((error: any) => nativeErrorPath(error.path) === 'sku' && error.reason === 'SKU_CONFLICT'));
   const cloneAfter = payloadData((await request(root, variantPath, adminToken)).json);
   assert.equal(cloneAfter.documentId, variantId);
   assert.equal(cloneAfter.sku, before.sku);

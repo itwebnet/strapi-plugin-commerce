@@ -10,5 +10,7 @@ export default {
     level: { type: 'enumeration', enum: ['category', 'product', 'variant'], required: true },
     valueType: { type: 'enumeration', enum: ['string', 'integer', 'number', 'boolean'], required: true },
     required: { type: 'boolean', default: false, required: true },
+    displayName: { type: 'string', required: false },
+    allowedValues: { type: 'json', customField: 'plugin::commerce.allowed-values', required: false },
   },
 };

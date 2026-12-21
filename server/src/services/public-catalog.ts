@@ -46,7 +46,7 @@ export function paginate<T>(items: T[], limit: number, offset: number): { data: 
 
 function definitionsFor(rows: any[]): AttributeDefinition[] {
   return rows.map((row) => ({ documentId: row.documentId, categoryId: row.category?.documentId,
-    key: row.key, level: row.level, valueType: row.valueType, required: row.required }));
+    key: row.key, level: row.level, valueType: row.valueType, required: row.required, allowedValues: row.allowedValues }));
 }
 
 async function findAll(strapi: any, uid: string, params: Record<string, unknown> = {}): Promise<any[]> {

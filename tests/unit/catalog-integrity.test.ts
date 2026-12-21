@@ -66,7 +66,7 @@ test('catalog failures use the native Strapi ValidationError constructor and ret
   const error = await createNativeValidationError([{ path: 'sku', message: 'Taken.', reason: 'SKU_CONFLICT' }],
     async () => ({ errors: { ValidationError: NativeValidationError } }));
   assert.ok(error instanceof NativeValidationError);
-  assert.deepEqual(error.details, { errors: [{ path: 'sku', message: 'Taken.', reason: 'SKU_CONFLICT' }] });
+  assert.deepEqual(error.details, { errors: [{ path: ['sku'], message: 'Taken.', reason: 'SKU_CONFLICT' }] });
 });
 
 test('the registered Document Service boundary guards every per-document native bulk publication call', async () => {

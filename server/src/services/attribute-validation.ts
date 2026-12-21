@@ -10,6 +10,8 @@ export type AttributeDefinition = {
   level: AttributeLevel;
   valueType: AttributeType;
   required: boolean;
+  displayName?: string | null;
+  allowedValues?: unknown;
 };
 
 const KEY = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -70,6 +72,8 @@ export function validateAttributeMap(
     if (!valid) errors.push(issue(field, `Value must be ${definition.valueType}.`, 'ATTRIBUTE_VALUE_INVALID'));
     else if (definition.required && typeof value === 'string' && value.length === 0) {
       errors.push(issue(field, 'Required string must not be empty.', 'ATTRIBUTE_VALUE_INVALID'));
+    } else if (Array.isArray(definition.allowedValues) && !definition.allowedValues.some((option) => option === value)) {
+      errors.push(issue(field, 'Choose a configured value.', 'ATTRIBUTE_VALUE_INVALID'));
     }
   }
 
@@ -90,6 +94,25 @@ export function validateDefinitionCandidate(
   const errors: CatalogErrorItem[] = [];
   if (!KEY.test(candidate.key) || unsafeKeys.has(candidate.key)) {
     errors.push(issue('key', 'Key must match [A-Za-z][A-Za-z0-9_]*.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
+  }
+  if (candidate.displayName != null && typeof candidate.displayName !== 'string') {
+    errors.push(issue('displayName', 'Display name must be text.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
+  }
+  if (candidate.allowedValues != null) {
+    if (!Array.isArray(candidate.allowedValues)) {
+      errors.push(issue('allowedValues', 'Allowed values must be a list.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
+    } else {
+      for (const value of candidate.allowedValues) {
+        const valid = candidate.valueType === 'string' ? typeof value === 'string'
+          : candidate.valueType === 'boolean' ? typeof value === 'boolean'
+            : candidate.valueType === 'integer' ? typeof value === 'number' && Number.isSafeInteger(value)
+              : typeof value === 'number' && Number.isFinite(value);
+        if (!valid) {
+          errors.push(issue('allowedValues', `Every allowed value must be ${candidate.valueType}.`, 'ATTRIBUTE_DEFINITION_CONFLICT'));
+          break;
+        }
+      }
+    }
   }
   const duplicate = allDefinitions.some((d) => d.documentId !== candidate.documentId &&
     d.categoryId === candidate.categoryId && d.level === candidate.level && d.key === candidate.key);

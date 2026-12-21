@@ -1,5 +1,5 @@
 import { UIDS } from '../uids';
-import { createHostValidationError, issue, type CatalogErrorItem } from './errors';
+import { createHostValidationError, issue, registerValidationContext, type CatalogErrorItem } from './errors';
 import { decodeAttributeMapInput, validateAttributeMap, type AttributeDefinition } from './attribute-validation';
 import { validateCommercial } from './commercial-validation';
 import { findSkuConflict, validateRelationCandidate } from './catalog-integrity';
@@ -66,13 +66,13 @@ async function logicalRows(strapi: StrapiLike, uid: string, status: 'draft' | 'p
 
 async function definitionsFor(strapi: StrapiLike, categoryId: string): Promise<AttributeDefinition[]> {
   const rows = await findAll(strapi, UIDS.definition, { filters: { category: { documentId: categoryId } }, populate: { category: true } });
-  return rows.map((row: any) => ({ documentId: row.documentId, categoryId, key: row.key, level: row.level, valueType: row.valueType, required: row.required }));
+  return rows.map((row: any) => ({ documentId: row.documentId, categoryId, key: row.key, level: row.level, valueType: row.valueType, required: row.required, displayName: row.displayName, allowedValues: row.allowedValues }));
 }
 
 async function definitionRows(strapi: StrapiLike): Promise<AttributeDefinition[]> {
   const rows = await allRows(strapi, UIDS.definition, undefined, { category: true });
   return rows.map((row) => ({ documentId: row.documentId, categoryId: row.category?.documentId, key: row.key,
-    level: row.level, valueType: row.valueType, required: row.required }));
+    level: row.level, valueType: row.valueType, required: row.required, displayName: row.displayName, allowedValues: row.allowedValues }));
 }
 
 async function resolveTarget(strapi: StrapiLike, parentUid: string, target: any): Promise<string | undefined> {
@@ -260,7 +260,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
     } else if (categoryId) {
       const definitions = await definitionRows(strapi);
       const typed = { documentId: clone ? undefined : documentId, categoryId, key: candidate.key, level: candidate.level,
-        valueType: candidate.valueType, required: candidate.required } as AttributeDefinition;
+        valueType: candidate.valueType, required: candidate.required, displayName: candidate.displayName, allowedValues: candidate.allowedValues } as AttributeDefinition;
       const [categoriesDraft, categoriesPublished, productsDraft, productsPublished, variantsDraft, variantsPublished] = [
         await allRows(strapi, UIDS.category, 'draft'), await allRows(strapi, UIDS.category, 'published'),
         await logicalRows(strapi, UIDS.product, 'draft'), await logicalRows(strapi, UIDS.product, 'published'),
@@ -270,7 +270,9 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
         : candidate.level === 'product' ? [productsDraft, productsPublished] : [variantsDraft, variantsPublished];
       const affected = byLevel.flat().filter((row) => (candidate.level === 'category' ? row.documentId :
         candidate.level === 'product' ? row.category?.documentId : row.product?.category?.documentId) === categoryId)
-        .map((row) => ({ documentId: row.documentId, attributes: row.attributes }));
+        .map((row) => ({ documentId: row.documentId, attributes: row.attributes,
+          uid: candidate.level === 'category' ? UIDS.category : candidate.level === 'product' ? UIDS.product : UIDS.variant,
+          status: row.publishedAt ? 'published' as const : 'draft' as const }));
       if (!clone && current && (current.key !== candidate.key || current.level !== candidate.level || relationDocumentId(current.category) !== categoryId)) {
         const oldIndexes = current.level === 'category' ? [categoriesDraft, categoriesPublished]
           : current.level === 'product' ? [productsDraft, productsPublished] : [variantsDraft, variantsPublished];
@@ -501,7 +503,7 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
       if (!anchor) errors.push(issue('category', 'Attribute definition lost its category draft anchor.', 'RELATIONSHIP_CONFLICT'));
     }
     definitions.push({ documentId: row.documentId, categoryId: categoryId!, key: row.key,
-      level: row.level, valueType: row.valueType, required: row.required });
+      level: row.level, valueType: row.valueType, required: row.required, displayName: row.displayName, allowedValues: row.allowedValues });
   }
   const draftName = (row: any) => row.name === null ? { ...row, name: undefined } : row;
   for (const row of after.categories) errors.push(...validateCategory(draftName(row), definitions, row.documentId, false));
@@ -558,6 +560,8 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
 }
 
 export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
+  const appRoot = strapi.dirs?.app?.root;
+  if (typeof appRoot === 'string') registerValidationContext(appRoot, strapi);
   const guarded = new Set(Object.values(UIDS));
   strapi.documents.use(async (context: any, next: () => Promise<any>) => {
     if (!guarded.has(context.uid) || !mutatingActions.has(context.action)) return next();

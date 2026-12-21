@@ -38,3 +38,20 @@ test('native JSON editor decoding accepts an object representation but never coe
   assert.deepEqual(validateAttributeMap(decodeAttributeMapInput('{"wireless":false}'), definitions, 'cat-electronics', 'variant', true), []);
   assert.equal(validateAttributeMap(decodeAttributeMapInput('{"powerWatts":"0"}'), definitions, 'cat-electronics', 'product', false)[0]?.reason, 'ATTRIBUTE_VALUE_INVALID');
 });
+
+test('configured value lists use strict scalar membership and preserve empty-list semantics', () => {
+  const base = definitions.find((definition) => definition.key === 'powerWatts')!;
+  const listed = { ...base, allowedValues: [0, 12] };
+  assert.deepEqual(validateAttributeMap({ powerWatts: 0 }, [listed], 'cat-electronics', 'product', false), []);
+  assert.equal(validateAttributeMap({ powerWatts: '0' }, [listed], 'cat-electronics', 'product', false)[0]?.reason, 'ATTRIBUTE_VALUE_INVALID');
+  assert.equal(validateAttributeMap({ powerWatts: 10 }, [listed], 'cat-electronics', 'product', false)[0]?.reason, 'ATTRIBUTE_VALUE_INVALID');
+  assert.equal(validateAttributeMap({ powerWatts: 0 }, [{ ...base, allowedValues: [] }], 'cat-electronics', 'product', false)[0]?.reason, 'ATTRIBUTE_VALUE_INVALID');
+  assert.deepEqual(validateAttributeMap({ powerWatts: 0 }, [base], 'cat-electronics', 'product', false), []);
+});
+
+test('definition lists must contain scalars of their configured type', () => {
+  const base = definitions.find((definition) => definition.key === 'powerWatts')!;
+  assert.deepEqual(validateDefinitionCandidate({ ...base, allowedValues: [0, 12.5] }, definitions), []);
+  assert.equal(validateDefinitionCandidate({ ...base, allowedValues: ['0'] }, definitions)[0]?.reason, 'ATTRIBUTE_DEFINITION_CONFLICT');
+  assert.equal(validateDefinitionCandidate({ ...base, allowedValues: {} }, definitions)[0]?.reason, 'ATTRIBUTE_DEFINITION_CONFLICT');
+});
