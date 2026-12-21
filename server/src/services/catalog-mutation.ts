@@ -501,6 +501,11 @@ async function validatePostcondition(strapi: StrapiLike, uid: string, action: st
     populate: populateFor(uid) });
   if (!saved) throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('documentId', 'Native operation did not preserve the expected document snapshot.', 'RELATIONSHIP_CONFLICT'),
     references: [{ uid, documentId, field: 'documentId', ...(status === 'published' ? { status: 'published' as const } : { status: 'draft' as const }) }] }]);
+  if (['create', 'update', 'clone', 'publish', 'discardDraft'].includes(action) &&
+    [UIDS.category, UIDS.product, UIDS.variant].some((owner) => owner === uid)) {
+    const errors = await validateMediaAssociationCandidate(strapi, uid, saved.media, undefined, false, true);
+    if (errors.length) throw await createHostValidationError(strapi.dirs.app.root, errors);
+  }
   const parent = uid === UIDS.product ? saved.category : uid === UIDS.variant ? saved.product : uid === UIDS.definition ? saved.category : undefined;
   if ((uid === UIDS.product || uid === UIDS.variant || uid === UIDS.definition) && !parent?.documentId) {
     throw await createHostValidationError(strapi.dirs.app.root, [issue(uid === UIDS.product ? 'category' : uid === UIDS.variant ? 'product' : 'category', 'Native operation lost its required logical parent.', 'RELATIONSHIP_CONFLICT')]);
