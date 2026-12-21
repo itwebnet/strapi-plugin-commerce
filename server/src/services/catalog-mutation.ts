@@ -293,10 +293,15 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
           return rowCategory === relationDocumentId(current.category) && row.attributes && Object.hasOwn(row.attributes, current.key);
         });
         if (oldReferenced.length) errors.push({ ...issue('key', 'Cannot change a referenced definition identity.', 'ATTRIBUTE_DEFINITION_CONFLICT'),
-          references: oldReferenced.map((row) => ({ uid: candidate.level === 'category' ? UIDS.category : candidate.level === 'product' ? UIDS.product : UIDS.variant,
+          references: oldReferenced.map((row) => ({ uid: current.level === 'category' ? UIDS.category : current.level === 'product' ? UIDS.product : UIDS.variant,
             documentId: row.documentId, field: 'attributes', status: row.publishedAt ? 'published' as const : 'draft' as const })) });
       }
-      errors.push(...validateDefinitionSave(typed, definitions, affected));
+      const definitionErrors = validateDefinitionSave(typed, definitions, affected);
+      const duplicate = definitions.find((definition) => definition.documentId !== typed.documentId && definition.categoryId === typed.categoryId &&
+        definition.level === typed.level && definition.key === typed.key);
+      errors.push(...definitionErrors.map((error) => error.reason === 'ATTRIBUTE_DEFINITION_CONFLICT' && error.path === 'key' && duplicate && !error.references
+        ? { ...error, references: [{ uid: UIDS.definition, documentId: duplicate.documentId!, field: 'key' }] }
+        : error));
     }
   } else if (uid === UIDS.product) {
     const parent = await relationCandidate(strapi, uid, 'category', data, current, UIDS.category);
@@ -550,7 +555,8 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
   const draftName = (row: any) => row.name === null ? { ...row, name: undefined } : row;
   for (const row of after.categories) errors.push(...referencedErrors(validateCategory(draftName(row), definitions, row.documentId, false), UIDS.category, row));
   for (const row of after.publishedCategories) {
-    if (!categories.has(row.documentId)) errors.push(issue('documentId', 'Published category lost its draft.', 'RELATIONSHIP_CONFLICT'));
+    if (!categories.has(row.documentId)) errors.push({ ...issue('documentId', 'Published category lost its draft.', 'RELATIONSHIP_CONFLICT'),
+      references: [{ uid: UIDS.category, documentId: row.documentId, field: 'documentId', status: 'published' }] });
     errors.push(...referencedErrors(validateCategory(row, definitions, row.documentId, true), UIDS.category, row));
   }
   const completeByProduct = new Map<string, { documentId: string; complete: boolean }[]>();
@@ -562,17 +568,23 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
       const product = parentId ? products.get(parentId) : undefined;
       const categoryId = relationDocumentId(product?.category);
       if (!draft || !product || !categoryId) {
-        errors.push(issue('product', 'Variant lost its retained logical product or category.', 'RELATIONSHIP_CONFLICT'));
+        errors.push({ ...issue('product', 'Variant lost its retained logical product or category.', 'RELATIONSHIP_CONFLICT'),
+          references: [{ uid: UIDS.variant, documentId: row.documentId, field: 'product', status: published ? 'published' : 'draft' }] });
         continue;
       }
       const expectedParent = published ? publishedProducts.get(parentId!) : product;
       if (expectedParent ? row.product?.id !== expectedParent.id || row.product?.documentId !== parentId : Boolean(row.product)) {
-        errors.push(issue('product', 'Native variant relation does not match its retained parent snapshot.', 'RELATIONSHIP_CONFLICT'));
+        errors.push({ ...issue('product', 'Native variant relation does not match its retained parent snapshot.', 'RELATIONSHIP_CONFLICT'),
+          references: [{ uid: UIDS.variant, documentId: row.documentId, field: 'product', status: published ? 'published' : 'draft' }] });
       }
       errors.push(...referencedErrors(validateVariant(row, [], definitions, categoryId, published), UIDS.variant, row));
       if (typeof row.sku === 'string') {
         const owner = skuOwners.get(row.sku);
-        if (owner && owner !== row.documentId) errors.push(issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'));
+        if (owner && owner !== row.documentId) {
+          const ownerRow = [...after.variants, ...after.publishedVariants].find((item) => item.documentId === owner);
+          errors.push({ ...issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'),
+            references: ownerRow ? [{ uid: UIDS.variant, documentId: ownerRow.documentId, field: 'sku', status: ownerRow.publishedAt ? 'published' as const : 'draft' as const }] : undefined });
+        }
         skuOwners.set(row.sku, row.documentId);
       }
       if (validateVariant(row, [], definitions, categoryId, true).length === 0) {
@@ -587,12 +599,14 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
       const draft = products.get(row.documentId);
       const categoryId = relationDocumentId(draft?.category);
       if (!draft || !categoryId || !categories.has(categoryId)) {
-        errors.push(issue('category', 'Product lost its retained logical category.', 'RELATIONSHIP_CONFLICT'));
+        errors.push({ ...issue('category', 'Product lost its retained logical category.', 'RELATIONSHIP_CONFLICT'),
+          references: [{ uid: UIDS.product, documentId: row.documentId, field: 'category', status: published ? 'published' : 'draft' }] });
         continue;
       }
       const expectedParent = published ? publishedCategories.get(categoryId) : categories.get(categoryId);
       if (expectedParent ? row.category?.id !== expectedParent.id || row.category?.documentId !== categoryId : Boolean(row.category)) {
-        errors.push(issue('category', 'Native product relation does not match its retained parent snapshot.', 'RELATIONSHIP_CONFLICT'));
+        errors.push({ ...issue('category', 'Native product relation does not match its retained parent snapshot.', 'RELATIONSHIP_CONFLICT'),
+          references: [{ uid: UIDS.product, documentId: row.documentId, field: 'category', status: published ? 'published' : 'draft' }] });
       }
       errors.push(...referencedErrors(validateProduct({ ...(published ? row : draftName(row)), variants: completeByProduct.get(row.documentId) ?? [] },
         [], definitions, categoryId, published), UIDS.product, row));

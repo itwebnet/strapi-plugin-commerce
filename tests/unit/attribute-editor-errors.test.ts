@@ -15,19 +15,21 @@ test('native error paths are validated array segments and unsafe keys reduce to 
   assert.equal(unknown.message.includes('hidden'), false);
 });
 
-test('conditional entity and field access controls conflict identity projection; hidden multiplicity is collapsed', async () => {
+test('pinned native read action and sanitization contract control conditional entity and field projection', async () => {
   const calls: string[] = [];
+  const nativeRead = 'plugin::content-manager.explorer.read';
   const strapi = {
     requestContext: { get: () => ({ state: { userAbility: {} } }) },
     documents: () => ({ findOne: async (params: Record<string, unknown>) => ({ documentId: params.documentId as string, attributes: { size: 'private-value' } }) }),
     plugin: () => ({ service: () => ({ create: () => ({
       can: (action: string, entity?: unknown, field?: string) => {
-        assert.equal(action, 'read');
+        assert.equal(action, nativeRead);
         const row = entity as { documentId: string };
         calls.push(`${row.documentId}:${field ?? 'entity'}`);
         return !row.documentId.startsWith('hidden') && !(row.documentId === 'no-field' && field === 'attributes');
       },
-      sanitizeOutput: async (entity: unknown) => {
+      sanitizeOutput: async function (entity: unknown) {
+        assert.equal(arguments.length, 1, 'pinned sanitizeOutput defaults to the native read action');
         const row = entity as { documentId: string; attributes?: unknown };
         return row.documentId === 'no-field' ? { documentId: row.documentId } : { ...row };
       },
@@ -38,7 +40,9 @@ test('conditional entity and field access controls conflict identity projection;
     { uid: 'plugin::commerce.product', documentId: 'hidden', field: 'attributes' },
     { uid: 'plugin::commerce.product', documentId: 'hidden-again', field: 'attributes' },
   ] }]);
-  assert.equal(mixed.message, 'Conflicting saved records need repair: visible.attributes. Additional affected records are not visible.');
+  assert.equal(mixed.message, 'This change conflicts with readable saved records: visible.attributes. Additional affected records are not visible.');
+  assert.deepEqual(mixed.path, ['allowedValues']);
+  assert.equal(mixed.reason, 'ATTRIBUTE_DEFINITION_CONFLICT');
   const [fieldDenied] = await projectConflictErrors(strapi, [{ ...issue('allowedValues', 'Conflict.', 'ATTRIBUTE_DEFINITION_CONFLICT'), references: [
     { uid: 'plugin::commerce.product', documentId: 'no-field', field: 'attributes' },
   ] }]);
@@ -46,7 +50,20 @@ test('conditional entity and field access controls conflict identity projection;
   assert.deepEqual(calls, ['visible:entity', 'visible:attributes', 'hidden:entity', 'hidden-again:entity', 'no-field:entity', 'no-field:attributes']);
 });
 
-test('missing actors and unrelated conflicts never reveal protected identifiers, keys, values or counts', async () => {
+test('ordinary validation preserves native field paths and reasons while duplicate SKU keeps the Feature 001 contract', async () => {
+  const ordinary = await projectConflictErrors(undefined, [
+    issue('attributes.size', 'Choose a configured value.', 'ATTRIBUTE_VALUE_INVALID'),
+    issue('attributes.material', 'Required attribute is missing.', 'INCOMPLETE_PUBLICATION'),
+    issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'),
+  ]);
+  assert.deepEqual(ordinary.map((error) => ({ path: error.path, reason: error.reason, message: error.message })), [
+    { path: ['attributes', 'size'], reason: 'ATTRIBUTE_VALUE_INVALID', message: 'Choose a configured value.' },
+    { path: ['attributes', 'material'], reason: 'INCOMPLETE_PUBLICATION', message: 'Required attribute is missing.' },
+    { path: ['sku'], reason: 'SKU_CONFLICT', message: 'SKU belongs to another logical variant.' },
+  ]);
+});
+
+test('missing actors and repeated hidden references produce one generic field error without protected data', async () => {
   const [error] = await projectConflictErrors({ requestContext: { get: () => ({ state: {} }) } }, [{
     ...issue('attributes.secret', 'Private saved value', 'ATTRIBUTE_DEFINITION_CONFLICT'),
     references: [
@@ -55,12 +72,13 @@ test('missing actors and unrelated conflicts never reveal protected identifiers,
     ],
   }]);
   assert.equal(error.message, 'A saved catalog record conflicts with this change.');
-  assert.equal(JSON.stringify(error).includes('secret'), false);
+  assert.deepEqual(error.path, ['attributes', 'secret']);
+  assert.equal(JSON.stringify(error).includes('Private saved value'), false);
   assert.equal(JSON.stringify(error).includes('synthetic-private-id'), false);
   const unreferenced = await projectConflictErrors(undefined, [
     issue('documentId', 'Saved record private id.', 'RELATIONSHIP_CONFLICT'),
     issue('documentId', 'Another saved record private id.', 'RELATIONSHIP_CONFLICT'),
   ]);
-  assert.equal(unreferenced.length, 1);
-  assert.equal(unreferenced[0].message, 'A saved catalog record conflicts with this change.');
+  assert.equal(unreferenced.length, 2);
+  assert.deepEqual(unreferenced.map((item) => item.message), ['Saved record private id.', 'Another saved record private id.']);
 });

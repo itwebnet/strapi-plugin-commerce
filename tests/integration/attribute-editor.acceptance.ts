@@ -84,11 +84,28 @@ export async function runAttributeEditorAcceptance(scenario: Scenario): Promise<
     const productId = required('COMMERCE_PRODUCT_DOCUMENT_ID');
     const variantId = required('COMMERCE_VARIANT_DOCUMENT_ID');
     assert.ok(token);
-    const [product, variant] = await Promise.all([entityRequest(UIDS.product, productId), entityRequest(UIDS.variant, variantId)]);
-    assert.equal(product.response.status, 200);
-    assert.equal(variant.response.status, 200);
-    assert.ok(data(product.json).category?.documentId);
-    assert.ok(data(variant.json).product?.documentId);
+    const readRelatedDraft = async (uid: string, id: string, field: string) => {
+      const response = await fetch(`${baseUrl}/content-manager/relations/${uid}/${encodeURIComponent(id)}/${field}?status=draft&page=1&pageSize=10`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(response.status, 200, `native relation read ${uid}.${field}`);
+      const body = await response.json() as { results?: Array<{ documentId?: string }>; pagination?: { total?: number } };
+      assert.ok(Array.isArray(body.results), 'native relation endpoint must return result documents, not relation counts');
+      assert.equal(body.results.length, 1, `expected exactly one readable draft relation for ${uid}.${field}`);
+      const relatedId = body.results[0].documentId;
+      assert.ok(relatedId);
+      return relatedId;
+    };
+    const categoryId = await readRelatedDraft(UIDS.product, productId, 'category');
+    const parentProductId = await readRelatedDraft(UIDS.variant, variantId, 'product');
+    assert.equal(parentProductId, productId, 'variant must use the configured synthetic product');
+    assert.equal(await readRelatedDraft(UIDS.product, parentProductId, 'category'), categoryId,
+      'variant parent product must resolve to the same readable category');
+    for (const [uid, id] of [[UIDS.category, categoryId], [UIDS.product, productId], [UIDS.product, parentProductId]] as const) {
+      const draft = await entityRequest(uid, id);
+      assert.equal(draft.response.status, 200);
+      assert.equal(data(draft.json).documentId, id, 'every parent and category draft identity must be confirmed independently');
+    }
     return;
   }
   if (scenario === 'V4' || scenario === 'V6' || scenario === 'V7' || scenario === 'V8') {
@@ -121,6 +138,9 @@ export async function runAttributeEditorAcceptance(scenario: Scenario): Promise<
   if (scenario === 'V9') {
     assert.ok(readOnly);
     assert.ok(token);
+    const restrictedEditor = required('COMMERCE_V9_RESTRICTED_EDITOR_TOKEN');
+    assert.notEqual(restrictedEditor, token, 'V9 requires a distinct restricted write-capable actor');
+    assert.notEqual(restrictedEditor, readOnly, 'V9 read-only denial and restricted write-capable conflict actors must be distinct');
     const uid = required('COMMERCE_REJECTED_ENTITY_UID');
     const id = required('COMMERCE_REJECTED_ENTITY_DOCUMENT_ID');
     const beforeResult = await entityRequest(uid, id, 'GET', undefined, token);
@@ -131,14 +151,14 @@ export async function runAttributeEditorAcceptance(scenario: Scenario): Promise<
     const after = await captureState(uid, id);
     assert.deepEqual(after, before);
     const conflictBody = JSON.parse(required('COMMERCE_V9_MIXED_CONFLICT_BODY_JSON'));
-    const conflict = await entityRequest(uid, id, 'PUT', conflictBody);
+    const conflict = await entityRequest(uid, id, 'PUT', conflictBody, restrictedEditor);
     expectedRejection(conflict, 'V9_CONFLICT');
-    const errorText = JSON.stringify(conflict.json?.error ?? {});
+    const errorText = JSON.stringify(conflict.json ?? {});
     for (const protectedToken of required('COMMERCE_V9_PROTECTED_TOKENS').split(',').map((item) => item.trim()).filter(Boolean)) {
       assert.equal(errorText.includes(protectedToken), false, 'hidden identifiers, keys and values must not appear in error output');
     }
-    const visibleId = process.env.COMMERCE_V9_VISIBLE_DOCUMENT_ID;
-    if (visibleId) assert.ok(errorText.includes(visibleId), 'readable conflict identity should remain actionable');
+    const visibleId = required('COMMERCE_V9_VISIBLE_DOCUMENT_ID');
+    assert.ok(errorText.includes(visibleId), 'readable conflict identity should remain actionable');
     assert.deepEqual(await captureState(uid, id), before, 'mixed hidden conflict must leave all visible state unchanged');
     return;
   }

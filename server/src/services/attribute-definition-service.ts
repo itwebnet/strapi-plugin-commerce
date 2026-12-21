@@ -5,9 +5,9 @@ export type StoredMap = { documentId: string; attributes?: unknown; uid?: string
 
 export function validateDefinitionSave(candidate: AttributeDefinition, definitions: AttributeDefinition[], affected: StoredMap[]) {
   const errors = validateDefinitionCandidate(candidate, definitions);
-  if (!['category', 'product', 'variant'].includes(candidate.level) || !['string', 'integer', 'number', 'boolean'].includes(candidate.valueType) || typeof candidate.required !== 'boolean') {
-    errors.push(issue('definition', 'Level, value type and requiredness must use supported types.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
-  }
+  if (!['category', 'product', 'variant'].includes(candidate.level)) errors.push(issue('level', 'Choose a supported catalog level.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
+  if (!['string', 'integer', 'number', 'boolean'].includes(candidate.valueType)) errors.push(issue('valueType', 'Choose a supported scalar type.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
+  if (typeof candidate.required !== 'boolean') errors.push(issue('required', 'Requiredness must be true or false.', 'ATTRIBUTE_DEFINITION_CONFLICT'));
   const previous = candidate.documentId ? definitions.find((definition) => definition.documentId === candidate.documentId) : undefined;
   const sameIdentity = previous && previous.categoryId === candidate.categoryId && previous.level === candidate.level && previous.key === candidate.key;
   const requiresNewValue = candidate.required && (!sameIdentity || !previous?.required);

@@ -9,8 +9,12 @@ host, and disposable `commerce_validation_*` PostgreSQL database exactly as
 required by that guide. The executable V2–V12 guard additionally requires
 `COMMERCE_HOST_PID`; it verifies that the live process cwd resolves to the
 guarded host, its executable is Node 22.23.4, its effective loopback PostgreSQL
-database matches `COMMERCE_DATABASE_NAME`, the installed package files match
-the artifact hash, and `/_health` responds. Do not print credentials, tokens,
+database matches `COMMERCE_DATABASE_NAME`, the process itself owns the guarded
+HTTP listener, the installed package files match the artifact hash, and
+`/_health` responds. Export `DATABASE_CLIENT=postgres`, `DATABASE_NAME` equal to
+`COMMERCE_DATABASE_NAME`, and `DATABASE_HOST` as a loopback address in the
+running Strapi process. Database URL/connection-string overrides are rejected;
+the guard does not fall back to a host `.env` file. Do not print credentials, tokens,
 cookies, process environment, or `.env`.
 
 Compile without executing these files:
@@ -54,11 +58,12 @@ relation fields (for example `category` or `product`). `V5` requires
 `COMMERCE_INCOMPLETE_DRAFT_DOCUMENT_ID` and
 `COMMERCE_V5_DRAFT_SAVE_BODY_JSON`, plus `COMMERCE_V5_PUBLISH_EXPECTED_REASON`
 and `COMMERCE_V5_PUBLISH_EXPECTED_PATH_JSON`. `V9` requires
-`COMMERCE_READONLY_ADMIN_TOKEN`, `COMMERCE_V9_DENIED_BODY_JSON`,
+`COMMERCE_READONLY_ADMIN_TOKEN`, a separate write-capable restricted actor token
+in `COMMERCE_V9_RESTRICTED_EDITOR_TOKEN`, `COMMERCE_V9_DENIED_BODY_JSON`,
 `COMMERCE_V9_MIXED_CONFLICT_BODY_JSON`,
 `COMMERCE_V9_CONFLICT_EXPECTED_REASON`, `COMMERCE_V9_CONFLICT_EXPECTED_PATH_JSON`, a
 comma-separated `COMMERCE_V9_PROTECTED_TOKENS` list of hidden IDs/keys/values,
-and an optional readable conflict documentId. It asserts the denied write and
+and a required `COMMERCE_V9_VISIBLE_DOCUMENT_ID`. It asserts the denied write and
 mixed visible/hidden conflict both leave state unchanged, hidden tokens do not
 appear in native error output, and a readable reference remains actionable.
 `V10` requires `COMMERCE_V10_USED_LIST_DEFINITION_ID`,
@@ -69,7 +74,14 @@ appear in native error output, and a readable reference remains actionable.
 specifically `COMMERCE_V11_LIST_DEFINITION_DOCUMENT_ID`,
 `COMMERCE_V11_LIST_VARIANT_DOCUMENT_ID`, `COMMERCE_V11_LIST_ATTRIBUTE_KEY`,
 `COMMERCE_V11_NEXT_ALLOWED_VALUES_JSON`, and `COMMERCE_V11_NEXT_ATTRIBUTE_VALUE_JSON`;
-the record must remain compatible with the candidate list. `V12` requires
+the original list must contain distinct current and value-write candidates, and
+the candidate list must preserve the current value while excluding the value
+candidate. Exactly one mutation must succeed; the loser may return the
+authoritative definition conflict or value-invalid reason. Also set
+`COMMERCE_V11_ROLLBACK_ALLOWED_VALUES_JSON` to a genuinely different list that
+still contains the retained variant value; the harness changes that list inside
+a nested transaction, injects a postcondition failure, then compares restored
+definition, variant and relation state. `V12` requires
 `COMMERCE_V12_EXPECTED_PUBLIC_PRODUCT_DTO_JSON` captured before changing only
 compatible definition metadata.
 Do not put credentials in any JSON body variable.

@@ -1,20 +1,21 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
+type ValidationPathSegment = string | number;
+type NativeErrorPath = ValidationPathSegment[];
 export type CatalogErrorItem = {
-  path: string;
+  path: string | NativeErrorPath;
   message: string;
   reason: string;
   references?: Array<{ uid: string; documentId: string; field: string; status?: 'draft' | 'published' }>;
 };
 
-type ValidationPathSegment = string | number;
 type ValidationErrorConstructor = new (message: string, details?: unknown) => Error;
 type StrapiUtilsModule = { errors?: { ValidationError?: ValidationErrorConstructor } };
 type ModuleLoader = (specifier: string) => Promise<StrapiUtilsModule>;
 type NativeReadable = {
   can: (action: string, entity?: unknown, field?: string) => boolean;
-  sanitizeOutput: (entity: unknown, options?: { action?: string }) => Promise<Record<string, unknown>>;
+  sanitizeOutput: (entity: unknown) => Promise<Record<string, unknown>>;
 };
 type ValidationStrapi = {
   requestContext?: { get?: () => { state?: { userAbility?: unknown } } | undefined };
@@ -30,16 +31,14 @@ const roots = new Set([
 const safeReason = /^[A-Z][A-Z0-9_]{0,47}$/;
 const safeSegment = /^[A-Za-z][A-Za-z0-9_]*$/;
 const safeField = /^(?:attributes|allowedValues|category|product|variants|displayName|key|level|valueType|required|sku|priceAmount|currency|stock|name|status|documentId)$/;
-const conflictReasons = new Set([
-  'ATTRIBUTE_DEFINITION_CONFLICT', 'ATTRIBUTE_VALUE_INVALID', 'RELATIONSHIP_CONFLICT', 'INCOMPLETE_PUBLICATION', 'SKU_CONFLICT',
-]);
+const NATIVE_READ_ACTION = 'plugin::content-manager.explorer.read';
 
 export function registerValidationContext(root: string, strapi: ValidationStrapi): void {
   strapiByRoot.set(root, strapi);
 }
 
 function safeNativeError(error: CatalogErrorItem, redactDetail = false): { path: ValidationPathSegment[]; message: string; reason: string } {
-  const segments = error.path.split('.');
+  const segments = Array.isArray(error.path) ? error.path.map(String) : error.path.split('.');
   const root = segments[0];
   let valid = roots.has(root) && segments.length <= 2;
   if (valid && segments.length === 2) {
@@ -66,54 +65,58 @@ export function issue(path: string, message: string, reason: string): CatalogErr
   return { path, message, reason };
 }
 
-function genericConflict(reason: string): CatalogErrorItem {
-  return { path: 'attributes', message: 'A saved catalog record conflicts with this change.', reason };
-}
-
 /** Use the pinned Content Manager checker for entity and conditional field access. */
 export async function projectConflictErrors(strapi: ValidationStrapi | undefined, errors: CatalogErrorItem[]): Promise<CatalogErrorItem[]> {
   const context = strapi?.requestContext?.get?.();
   const ability = context?.state?.userAbility;
   const ordinary: CatalogErrorItem[] = [];
-  const byReason = new Map<string, CatalogErrorItem[]>();
+  const referenced = new Map<string, { safe: ReturnType<typeof safeNativeError>; readable: Set<string>; hidden: boolean }>();
   for (const error of errors) {
-    if ((conflictReasons.has(error.reason) && error.reason !== 'ATTRIBUTE_VALUE_INVALID') || error.references?.length) {
-      const list = byReason.get(error.reason) ?? [];
-      list.push(error);
-      byReason.set(error.reason, list);
-    } else ordinary.push(error);
-  }
-
-  const projected: CatalogErrorItem[] = [...ordinary];
-  for (const [reason, group] of byReason) {
-    const readable: string[] = [];
-    let hidden = false;
-    if (strapi?.documents && strapi.plugin && ability) {
-      for (const error of group) {
-        for (const reference of error.references ?? []) {
-          if (!safeField.test(reference.field) || !reference.documentId || !reference.uid) { hidden = true; continue; }
-          try {
-            const row = await strapi.documents(reference.uid).findOne({
-              documentId: reference.documentId,
-              ...(reference.status ? { status: reference.status } : {}),
-            });
-            if (!row) { hidden = true; continue; }
-            const checker = strapi.plugin('content-manager').service('permission-checker').create({ userAbility: ability, model: reference.uid });
-            if (!checker.can('read', row) || !checker.can('read', row, reference.field)) { hidden = true; continue; }
-            const sanitized = await checker.sanitizeOutput(row, { action: 'read' });
-            if (sanitized.documentId !== reference.documentId || !Object.hasOwn(sanitized, reference.field)) { hidden = true; continue; }
-            readable.push(`${reference.documentId}.${reference.field}`);
-          } catch {
-            hidden = true;
-          }
-        }
+    if (!error.references?.length) {
+      ordinary.push(safeNativeError(error));
+      continue;
+    }
+    const safe = safeNativeError(error, true);
+    const groupKey = `${safe.reason}:${JSON.stringify(safe.path)}`;
+    const group = referenced.get(groupKey) ?? { safe, readable: new Set<string>(), hidden: false };
+    for (const reference of error.references) {
+      if (!safeField.test(reference.field) || !reference.documentId || !reference.uid || !ability || !strapi?.documents || !strapi.plugin) {
+        group.hidden = true;
+        continue;
       }
-    } else hidden = true;
-
-    const unique = [...new Set(readable)];
-    if (unique.length) {
-      projected.push({ path: 'attributes', message: `Conflicting saved records need repair: ${unique.join(', ')}.${hidden ? ' Additional affected records are not visible.' : ''}`, reason });
-    } else projected.push(genericConflict(reason));
+      try {
+        const row = await strapi.documents(reference.uid).findOne({
+          documentId: reference.documentId,
+          ...(reference.status ? { status: reference.status } : {}),
+        });
+        if (!row) { group.hidden = true; continue; }
+        const checker = strapi.plugin('content-manager').service('permission-checker').create({ userAbility: ability, model: reference.uid });
+        if (!checker.can(NATIVE_READ_ACTION, row) || !checker.can(NATIVE_READ_ACTION, row, reference.field)) {
+          group.hidden = true;
+          continue;
+        }
+        const sanitized = await checker.sanitizeOutput(row);
+        if (sanitized.documentId !== reference.documentId || !Object.hasOwn(sanitized, reference.field)) {
+          group.hidden = true;
+          continue;
+        }
+        group.readable.add(`${reference.documentId}.${reference.field}`);
+      } catch {
+        group.hidden = true;
+      }
+    }
+    referenced.set(groupKey, group);
+  }
+  const projected = [...ordinary];
+  for (const group of referenced.values()) {
+    const visible = [...group.readable];
+    projected.push({
+      path: group.safe.path,
+      reason: group.safe.reason,
+      message: visible.length
+        ? `This change conflicts with readable saved records: ${visible.join(', ')}.${group.hidden ? ' Additional affected records are not visible.' : ''}`
+        : 'A saved catalog record conflicts with this change.',
+    });
   }
   return projected;
 }

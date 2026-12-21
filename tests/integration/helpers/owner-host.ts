@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { chmodSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, readdirSync, realpathSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 function command(args: string[]): string {
@@ -14,6 +14,78 @@ const packageEntries = ['package.json', 'dist/server/index.js', 'dist/server/ind
 
 function artifactDigest(artifactPath: string): string {
   return createHash('sha256').update(readFileSync(path.resolve(artifactPath))).digest('hex');
+}
+
+function assertRecoverySnapshot(snapshotPath: string): { path: string; sha256: string } {
+  const resolved = path.resolve(snapshotPath);
+  const info = statSync(resolved);
+  if (!info.isFile() || info.size === 0 || (info.mode & 0o077) !== 0 || (typeof process.getuid === 'function' && info.uid !== process.getuid())) {
+    throw new Error('V1 requires a nonempty owner-only recovery snapshot file before loading Strapi.');
+  }
+  return { path: resolved, sha256: createHash('sha256').update(readFileSync(resolved)).digest('hex') };
+}
+
+function assertNoDatabaseUrl(config: any): void {
+  const connection = config?.connection;
+  if (typeof connection === 'string' || config?.connectionString || config?.connectionUrl ||
+    connection?.connectionString || connection?.connectionUrl || connection?.url || process.env.DATABASE_URL ||
+    process.env.DATABASE_CONNECTION_STRING) {
+    throw new Error('Unexpected database URL/connection-string override is prohibited by the Owner host guard.');
+  }
+}
+
+function assertProcessOwnsListener(pid: string, origin: string): void {
+  const procRoot = `/proc/${pid}`;
+  const port = Number(new URL(origin).port || 80);
+  const owned = new Set<string>();
+  for (const descriptor of readdirSync(path.join(procRoot, 'fd'))) {
+    try {
+      const target = readlinkSync(path.join(procRoot, 'fd', descriptor));
+      const match = /^socket:\[(\d+)\]$/.exec(target);
+      if (match) owned.add(match[1]);
+    } catch { /* a descriptor may close while Owner is preparing the check */ }
+  }
+  for (const table of ['tcp', 'tcp6']) {
+    const lines = readFileSync(path.join(procRoot, 'net', table), 'utf8').trim().split(/\r?\n/).slice(1);
+    for (const line of lines) {
+      const columns = line.trim().split(/\s+/);
+      const localPort = Number.parseInt(columns[1]?.split(':')[1] ?? '', 16);
+      if (localPort === port && columns[3] === '0A' && owned.has(columns[9])) return;
+    }
+  }
+  throw new Error('The requested loopback HTTP port is not owned by the guarded Strapi process PID.');
+}
+
+export function assertV1CopyAndRecovery(): { hostDir: string; database: string; copyId: string; recovery: { path: string; sha256: string } } {
+  const hostDir = process.env.COMMERCE_UPGRADE_COPY_DIR;
+  const database = process.env.COMMERCE_DATABASE_NAME;
+  const copyId = process.env.COMMERCE_UPGRADE_COPY_ID;
+  const protectedHostDir = process.env.COMMERCE_F001_VALIDATION_HOST_DIR;
+  const protectedDatabase = process.env.COMMERCE_F001_VALIDATION_DATABASE_NAME;
+  const recoveryPath = process.env.COMMERCE_RECOVERY_SNAPSHOT_PATH;
+  if (!hostDir || !database || !copyId || !protectedHostDir || !protectedDatabase || !recoveryPath ||
+    !/^commerce_validation_002_[a-z0-9_]+$/.test(database) || !/^[a-z0-9_-]{8,64}$/.test(copyId)) {
+    throw new Error('V1 requires a separately identified upgrade copy, protected F001 environment identity and recovery snapshot path.');
+  }
+  const resolvedHost = realpathSync(path.resolve(hostDir));
+  const protectedHost = realpathSync(path.resolve(protectedHostDir));
+  const hostRelationship = path.relative(protectedHost, resolvedHost);
+  const protectedRelationship = path.relative(resolvedHost, protectedHost);
+  const nested = (relative: string) => relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
+  if (nested(hostRelationship) || nested(protectedRelationship) || database === protectedDatabase) {
+    throw new Error('V1 upgrade copy must be separate from the Feature 001 validation environment.');
+  }
+  return { hostDir: resolvedHost, database, copyId, recovery: assertRecoverySnapshot(recoveryPath) };
+}
+
+function assertRunningDatabaseIdentity(pid: string, database: string): void {
+  const env = readFileSync(`/proc/${pid}/environ`).toString('utf8').split('\0');
+  const envValue = (name: string) => env.find((entry) => entry.startsWith(`${name}=`))?.slice(name.length + 1);
+  if (envValue('DATABASE_URL') || envValue('DATABASE_CONNECTION_STRING')) throw new Error('Running Strapi process has a prohibited database URL override.');
+  if (envValue('DATABASE_CLIENT') !== 'postgres' || envValue('DATABASE_NAME') !== database ||
+    !['127.0.0.1', 'localhost', '::1'].includes(envValue('DATABASE_HOST') ?? '')) {
+    throw new Error('Running Strapi process must explicitly use the guarded disposable loopback PostgreSQL database.');
+  }
 }
 
 function assertInstalledArtifact(hostDir: string, artifactPath: string): void {
@@ -113,6 +185,7 @@ export async function assertRunningOwnerHost(baseUrl: string): Promise<void> {
   const installed = hostRequire('strapi-plugin-commerce/package.json');
   if (installed.name !== 'strapi-plugin-commerce' || installed.version !== '0.1.0') throw new Error('Running owner host has an unexpected Commerce package identity.');
   assertInstalledArtifact(resolvedHost, artifactPath);
+  if (!/^commerce_validation_[a-z0-9_]+$/.test(database)) throw new Error('Owner acceptance requires an explicitly disposable commerce_validation_* database.');
   const procRoot = `/proc/${hostPid}`;
   if (realpathSync(path.join(procRoot, 'cwd')) !== resolvedHost) throw new Error('Running Strapi process does not belong to the guarded host directory.');
   const executable = realpathSync(path.join(procRoot, 'exe'));
@@ -121,15 +194,10 @@ export async function assertRunningOwnerHost(baseUrl: string): Promise<void> {
   }
   const cmdline = readFileSync(path.join(procRoot, 'cmdline')).toString('utf8').replaceAll('\0', ' ');
   if (!/strapi|develop/.test(cmdline)) throw new Error('Guarded PID is not a Strapi host process.');
+  assertRunningDatabaseIdentity(hostPid, database);
+  assertProcessOwnsListener(hostPid, origin);
   const env = readFileSync(path.join(procRoot, 'environ')).toString('utf8').split('\0');
   const envValue = (name: string) => env.find((entry) => entry.startsWith(`${name}=`))?.slice(name.length + 1);
-  const fileEnv = readFileSync(path.join(resolvedHost, '.env'), 'utf8').split(/\r?\n/);
-  const fileValue = (name: string) => fileEnv.map((line) => line.match(new RegExp(`^\\s*${name}\\s*=\\s*[\"']?([^\"'\\s#]+)`))?.[1]).find(Boolean);
-  const effective = (name: string) => envValue(name) ?? fileValue(name);
-  if (effective('DATABASE_CLIENT') !== 'postgres' || effective('DATABASE_NAME') !== database ||
-    !['127.0.0.1', 'localhost', '::1'].includes(effective('DATABASE_HOST') ?? '')) {
-    throw new Error('Running Strapi process environment does not match the guarded loopback PostgreSQL database identity.');
-  }
   const envPath = envValue('ENV_PATH');
   if (envPath && realpathSync(envPath) !== realpathSync(path.join(resolvedHost, '.env'))) {
     throw new Error('Running Strapi process uses an unexpected environment file.');
@@ -169,6 +237,7 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
   const compiled = await framework.compileStrapi({ appDir: resolvedHost });
   const strapi = framework.createStrapi(compiled);
   const config = strapi.config.get('database.connection');
+  assertNoDatabaseUrl(config);
   if (config?.client !== 'postgres' || config?.connection?.database !== database ||
     config?.connection?.connectionString || !['127.0.0.1', 'localhost', '::1'].includes(config?.connection?.host)) {
     throw new Error('Host/database identity guard failed before Strapi load. Use a disposable loopback PostgreSQL database and explicit database fields.');
@@ -185,13 +254,11 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
 export async function captureOwnerUpgradeBaseline(): Promise<void> {
   if (process.versions.node !== '22.23.4') throw new Error(`Upgrade baseline capture requires Node.js 22.23.4; received ${process.versions.node}.`);
   const accepted = assertAcceptedFeature001Artifact();
-  const hostDir = process.env.COMMERCE_UPGRADE_COPY_DIR;
+  const identity = assertV1CopyAndRecovery();
+  const hostDir = identity.hostDir;
   const output = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
-  const database = process.env.COMMERCE_DATABASE_NAME;
-  const copyId = process.env.COMMERCE_UPGRADE_COPY_ID;
-  if (!hostDir || !output || !database || !copyId || !/^commerce_validation_002_[a-z0-9_]+$/.test(database) || !/^[a-z0-9_-]{8,64}$/.test(copyId)) {
-    throw new Error('Set the separately approved upgrade-copy host, copy ID, capture output and commerce_validation_002_* database.');
-  }
+  const { database, copyId, recovery } = identity;
+  if (!output) throw new Error('Set COMMERCE_PRE_UPGRADE_CAPTURE_OUT outside the repository.');
   const resolvedHost = path.resolve(hostDir);
   const resolvedOutput = path.resolve(output);
   const repo = path.resolve(process.env.COMMERCE_REPO ?? '/mnt/build-ssd/Projects/strapi-plugin-commerce');
@@ -208,6 +275,7 @@ export async function captureOwnerUpgradeBaseline(): Promise<void> {
   const compiled = await framework.compileStrapi({ appDir: resolvedHost });
   const strapi = framework.createStrapi(compiled);
   const config = strapi.config.get('database.connection');
+  assertNoDatabaseUrl(config);
   if (config?.client !== 'postgres' || config?.connection?.database !== database || config?.connection?.connectionString ||
     !['127.0.0.1', 'localhost', '::1'].includes(config?.connection?.host)) {
     throw new Error('Pre-upgrade copy must use an explicit disposable loopback PostgreSQL database.');
@@ -228,6 +296,7 @@ export async function captureOwnerUpgradeBaseline(): Promise<void> {
       artifactSha256: accepted.artifactSha,
       copyId,
       hostDir: resolvedHost,
+      recoverySnapshot: recovery,
       strapiVersion: '5.67.0',
       nodeVersion: process.versions.node,
       database,

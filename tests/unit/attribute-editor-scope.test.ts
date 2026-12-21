@@ -6,6 +6,7 @@ import {
   definitionFromContentManagerRow,
   loadAllAttributeDefinitions,
   relationId,
+  resolveAttributeScope,
   verifiedCategoryId,
   verifiedProductCategoryId,
 } from '../../admin/src/utils/attribute-scope';
@@ -19,16 +20,100 @@ test('native saved relations and live connect/disconnect candidates resolve cons
   assert.equal(candidateRelation(undefined, { connect: [{ documentId: 'cat-b' }] }), 'cat-b');
   assert.equal(candidateRelation(undefined, { connect: [{ id: 23 }] }), undefined);
   assert.equal(candidateRelation({ documentId: 'cat-a' }, { connect: [{ documentId: 'cat-b' }, { documentId: 'cat-c' }] }), undefined);
+  assert.equal(candidateRelation({ documentId: 'cat-a' }, { connect: [{ id: 8, apiData: { documentId: 'cat-b' } }], disconnect: [{ id: 7, apiData: { documentId: 'cat-a' } }] }), 'cat-b');
   assert.equal(candidateRelation({ documentId: 'cat-a' }, { set: [{ documentId: 'cat-b' }] }), 'cat-b');
   assert.equal(candidateRelation({ documentId: 'cat-a' }, { set: [{ documentId: 'cat-b' }], disconnect: [{ documentId: 'cat-a' }] }), undefined);
 });
 
+test('scope orchestration resolves an existing product parent through the native relation endpoint and applies the live delta', async () => {
+  const calls: Array<{ url: string; params?: Record<string, string | number> }> = [];
+  const get = async (url: string, options?: { params?: Record<string, string | number> }) => {
+    calls.push({ url, params: options?.params });
+    if (url.startsWith('/content-manager/relations/plugin::commerce.product/')) {
+      return { data: { results: [{ id: 4, documentId: 'cat-saved' }], pagination: { page: 1, pageCount: 1, pageSize: 10, total: 1 } } };
+    }
+    if (url === '/content-manager/collection-types/plugin::commerce.category/cat-next?status=draft') {
+      return { data: { data: { documentId: 'cat-next' }, meta: {} } };
+    }
+    return { data: { results: [{ documentId: 'def-next', key: 'material', level: 'product', valueType: 'string', required: false,
+      displayName: null, allowedValues: null, category: { documentId: 'cat-next' } }], pagination: { page: 1, pageCount: 1 } } };
+  };
+  const result = await resolveAttributeScope({
+    get,
+    model: 'plugin::commerce.product',
+    documentId: 'product-1',
+    isCreatingEntry: false,
+    relationValue: { connect: [{ id: 5, apiData: { documentId: 'cat-next' } }], disconnect: [{ id: 4, apiData: { documentId: 'cat-saved' } }] },
+  });
+  assert.equal(result.complete, true);
+  assert.equal(result.definitions[0].categoryId, 'cat-next');
+  assert.equal(calls[0].url, '/content-manager/relations/plugin::commerce.product/product-1/category');
+  assert.deepEqual(calls[0].params, { status: 'draft', page: 1, pageSize: 10 });
+  assert.equal(calls.some((call) => call.url.includes('product-1?status=draft')), false);
+  assert.ok(calls.some((call) => call.url.endsWith('cat-next?status=draft')));
+});
+
+test('new product scope uses isCreatingEntry and never requests the literal create relation', async () => {
+  const calls: string[] = [];
+  const result = await resolveAttributeScope({
+    get: async (url) => {
+      calls.push(url);
+      if (url.endsWith('category-new?status=draft')) return { data: { data: { documentId: 'category-new' }, meta: {} } };
+      return { data: { results: [], pagination: { page: 1, pageCount: 1 } } };
+    },
+    model: 'plugin::commerce.product',
+    documentId: undefined,
+    isCreatingEntry: true,
+    relationValue: { connect: [{ id: 7, apiData: { documentId: 'category-new' } }] },
+  });
+  assert.equal(result.complete, true);
+  assert.equal(calls.some((url) => url.includes('/relations/') || url.includes('/create/')), false);
+});
+
+test('variant scope resolves saved product then its category through native relation results and confirms both drafts', async () => {
+  const calls: string[] = [];
+  const get = async (url: string) => {
+    calls.push(url);
+    if (url === '/content-manager/relations/plugin::commerce.variant/variant-1/product') {
+      return { data: { results: [{ id: 8, documentId: 'product-1' }], pagination: { page: 1, pageCount: 1, total: 1 } } };
+    }
+    if (url === '/content-manager/collection-types/plugin::commerce.product/product-1?status=draft') {
+      return { data: { data: { documentId: 'product-1', category: 1 }, meta: {} } };
+    }
+    if (url === '/content-manager/relations/plugin::commerce.product/product-1/category') {
+      return { data: { results: [{ id: 3, documentId: 'category-1' }], pagination: { page: 1, pageCount: 1, total: 1 } } };
+    }
+    if (url === '/content-manager/collection-types/plugin::commerce.category/category-1?status=draft') {
+      return { data: { data: { documentId: 'category-1' }, meta: {} } };
+    }
+    return { data: { results: [], pagination: { page: 1, pageCount: 1 } } };
+  };
+  const result = await resolveAttributeScope({ get, model: 'plugin::commerce.variant', documentId: 'variant-1', isCreatingEntry: false });
+  assert.equal(result.complete, true);
+  assert.ok(calls.includes('/content-manager/relations/plugin::commerce.variant/variant-1/product'));
+  assert.ok(calls.includes('/content-manager/relations/plugin::commerce.product/product-1/category'));
+  assert.ok(calls.includes('/content-manager/collection-types/plugin::commerce.product/product-1?status=draft'));
+  assert.ok(calls.includes('/content-manager/collection-types/plugin::commerce.category/category-1?status=draft'));
+});
+
+test('relation counts without native relation results never become parent identities', async () => {
+  const result = await resolveAttributeScope({
+    get: async (url) => url.startsWith('/content-manager/relations/')
+      ? { data: { count: 1, pagination: { page: 1, pageCount: 1, total: 1 } } }
+      : { data: { results: [], pagination: { page: 1, pageCount: 1 } } },
+    model: 'plugin::commerce.product', documentId: 'product-1', isCreatingEntry: false,
+    relationValue: { connect: [{ id: 9, documentId: 'category-1' }] },
+  });
+  assert.equal(result.complete, false);
+  assert.deepEqual(result.definitions, []);
+});
+
 test('parent and category details require identity-matched readable draft responses', () => {
-  assert.equal(verifiedCategoryId({ data: { documentId: 'cat-a' } }, 'cat-a'), 'cat-a');
-  assert.equal(verifiedCategoryId({ data: { documentId: 'other' } }, 'cat-a'), undefined);
-  assert.equal(verifiedCategoryId({ data: { id: 99 } }, 'cat-a'), undefined);
-  assert.equal(verifiedProductCategoryId({ data: { documentId: 'prod-a', category: { documentId: 'cat-a' } } }, 'prod-a'), 'cat-a');
-  assert.equal(verifiedProductCategoryId({ data: { documentId: 'prod-a', category: { id: 4 } } }, 'prod-a'), undefined);
+  assert.equal(verifiedCategoryId({ data: { data: { documentId: 'cat-a' }, meta: {} } }, 'cat-a'), 'cat-a');
+  assert.equal(verifiedCategoryId({ data: { data: { documentId: 'other' }, meta: {} } }, 'cat-a'), undefined);
+  assert.equal(verifiedCategoryId({ data: { data: { id: 99 }, meta: {} } }, 'cat-a'), undefined);
+  assert.equal(verifiedProductCategoryId({ data: { data: { documentId: 'prod-a', category: { documentId: 'cat-a' } }, meta: {} } }, 'prod-a'), 'cat-a');
+  assert.equal(verifiedProductCategoryId({ data: { data: { documentId: 'prod-a', category: { id: 4 } }, meta: {} } }, 'prod-a'), undefined);
 });
 
 test('definition results must retain readable identity, scope and required metadata', () => {

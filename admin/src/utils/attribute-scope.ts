@@ -16,6 +16,14 @@ export type AttributeDefinition = {
 };
 export type ScopeResult = { definitions: AttributeDefinition[]; complete: boolean };
 export type ScopeTicket = { key: string; generation: number };
+export type NativeGet = (url: string, options?: { params?: Record<string, string | number> }) => Promise<unknown>;
+export type ScopeRequest = {
+  get: NativeGet;
+  model: string;
+  documentId?: string;
+  isCreatingEntry: boolean;
+  relationValue?: unknown;
+};
 
 export class AttributeScopeGate {
   private generation = 0;
@@ -37,7 +45,13 @@ export class AttributeScopeGate {
 export function relationId(value: unknown): string | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
-  return typeof record.documentId === 'string' && record.documentId.length > 0 ? record.documentId : undefined;
+  if (typeof record.documentId === 'string' && record.documentId.length > 0) return record.documentId;
+  const apiData = record.apiData;
+  if (apiData && typeof apiData === 'object' && !Array.isArray(apiData)) {
+    const documentId = (apiData as Record<string, unknown>).documentId;
+    if (typeof documentId === 'string' && documentId.length > 0) return documentId;
+  }
+  return undefined;
 }
 
 function relationIds(value: unknown): string[] | undefined {
@@ -67,16 +81,17 @@ export function candidateRelation(savedValue: unknown, formValue: unknown): stri
   return connects[0] ?? (disconnects.length ? undefined : saved);
 }
 
-function unwrapEntry(response: unknown): Record<string, unknown> | undefined {
+function responseBody(response: unknown): Record<string, unknown> | undefined {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return undefined;
-  const top = response as Record<string, unknown>;
-  const data = top.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return top;
-  const nested = data as Record<string, unknown>;
-  if (nested.data && typeof nested.data === 'object' && !Array.isArray(nested.data)) {
-    return nested.data as Record<string, unknown>;
-  }
-  return nested;
+  const data = (response as Record<string, unknown>).data;
+  return data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : undefined;
+}
+
+function unwrapEntry(response: unknown): Record<string, unknown> | undefined {
+  const body = responseBody(response);
+  if (!body) return undefined;
+  const data = body.data;
+  return data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : undefined;
 }
 
 export function verifiedCategoryId(response: unknown, expectedDocumentId: string): string | undefined {
@@ -88,6 +103,80 @@ export function verifiedProductCategoryId(response: unknown, expectedDocumentId:
   const entry = unwrapEntry(response);
   if (entry?.documentId !== expectedDocumentId) return undefined;
   return relationId(entry.category);
+}
+
+function relationResultId(response: unknown): string | undefined {
+  const body = responseBody(response);
+  const results = body?.results;
+  if (!Array.isArray(results) || results.length > 1) return undefined;
+  return results.length === 0 ? undefined : relationId(results[0]);
+}
+
+async function savedRelation(get: NativeGet, uid: string, documentId: string, field: string): Promise<{ ok: boolean; documentId?: string }> {
+  const response = await get(`/content-manager/relations/${uid}/${encodeURIComponent(documentId)}/${field}`, {
+    params: { status: 'draft', page: 1, pageSize: 10 },
+  });
+  const body = responseBody(response);
+  if (!body || !Array.isArray(body.results)) return { ok: false };
+  if (body.results.length > 1) return { ok: false };
+  if (body.results.length === 0) return { ok: true };
+  const relatedDocumentId = relationResultId(response);
+  return relatedDocumentId ? { ok: true, documentId: relatedDocumentId } : { ok: false };
+}
+
+async function readableDraft(get: NativeGet, uid: string, documentId: string): Promise<Record<string, unknown> | undefined> {
+  const response = await get(`/content-manager/collection-types/${uid}/${encodeURIComponent(documentId)}?status=draft`);
+  const entry = unwrapEntry(response);
+  return entry?.documentId === documentId ? entry : undefined;
+}
+
+/** Execute the same native scope orchestration used by the admin hook. */
+export async function resolveAttributeScope(request: ScopeRequest): Promise<ScopeResult> {
+  const level: AttributeLevel | undefined = request.model === 'plugin::commerce.category' ? 'category'
+    : request.model === 'plugin::commerce.product' ? 'product'
+      : request.model === 'plugin::commerce.variant' ? 'variant' : undefined;
+  if (!level) return { definitions: [], complete: false };
+
+  let categoryId: string | undefined;
+  if (level === 'category') {
+    if (request.isCreatingEntry || !request.documentId) return { definitions: [], complete: false };
+    const category = await readableDraft(request.get, request.model, request.documentId);
+    if (category) categoryId = request.documentId;
+  } else {
+    const relationField = level === 'product' ? 'category' : 'product';
+    let saved: { ok: boolean; documentId?: string } = { ok: true };
+    if (!request.isCreatingEntry && request.documentId) {
+      saved = await savedRelation(request.get, request.model, request.documentId, relationField);
+      if (!saved.ok) return { definitions: [], complete: false };
+    }
+    const parentId = candidateRelation(saved.documentId ? { documentId: saved.documentId } : undefined, request.relationValue);
+    if (!parentId) return { definitions: [], complete: false };
+
+    if (level === 'product') {
+      const category = await readableDraft(request.get, 'plugin::commerce.category', parentId);
+      if (category) categoryId = parentId;
+    } else {
+      const product = await readableDraft(request.get, 'plugin::commerce.product', parentId);
+      if (product) {
+        const categoryRelation = await savedRelation(request.get, 'plugin::commerce.product', parentId, 'category');
+        if (categoryRelation.ok && categoryRelation.documentId) {
+          const category = await readableDraft(request.get, 'plugin::commerce.category', categoryRelation.documentId);
+          if (category) categoryId = categoryRelation.documentId;
+        }
+      }
+    }
+  }
+
+  if (!categoryId) return { definitions: [], complete: false };
+  return loadAllAttributeDefinitions((page) => request.get(
+    '/content-manager/collection-types/plugin::commerce.attribute-definition',
+    { params: {
+      'filters[category][documentId][$eq]': categoryId!,
+      'filters[level][$eq]': level,
+      'pagination[page]': page,
+      'pagination[pageSize]': 100,
+    } },
+  ), categoryId, level);
 }
 
 export function definitionFromContentManagerRow(row: unknown, categoryId: string, level: AttributeLevel): AttributeDefinition | undefined {

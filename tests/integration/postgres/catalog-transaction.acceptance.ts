@@ -116,20 +116,35 @@ export async function runCatalogTransactionAcceptance(strapi: any): Promise<void
     variant: await variants.findOne({ documentId: listVariantId, status: 'draft' }),
   });
   const listBefore = await readListState();
+  assert.ok(listBefore.definition && listBefore.variant, 'V11 requires an existing synthetic list definition and variant.');
+  assert.ok(Array.isArray(listBefore.definition.allowedValues));
+  assert.ok(listBefore.definition.allowedValues.includes(candidateValue), 'candidate value must be in the original definition list.');
+  assert.ok(listBefore.definition.allowedValues.includes(listBefore.variant.attributes?.[listKey]), 'current map must be in the original definition list.');
+  assert.notDeepEqual(candidateValue, listBefore.variant.attributes?.[listKey], 'concurrent candidates must be incompatible values.');
+  assert.ok(candidateList.includes(listBefore.variant.attributes?.[listKey]), 'definition candidate must preserve the current saved value.');
+  assert.equal(candidateList.includes(candidateValue), false, 'definition candidate must remove the concurrent candidate value.');
   const listRace = await Promise.allSettled([
     definitions.update({ documentId: listDefinitionId, data: { allowedValues: candidateList } }),
     variants.update({ documentId: listVariantId, data: { attributes: { ...(listBefore.variant?.attributes ?? {}), [listKey]: candidateValue } } }),
   ]);
-  assert.ok(listRace.every((item) => item.status === 'fulfilled' || (item.status === 'rejected' && hasReason(item.reason, 'ATTRIBUTE_DEFINITION_CONFLICT'))),
-    'list race may commit only compatible writes or reject the definition change with its authoritative conflict reason');
+  const successes = listRace.filter((item) => item.status === 'fulfilled');
+  const failures = listRace.filter((item): item is PromiseRejectedResult => item.status === 'rejected');
+  assert.equal(successes.length, 1, 'incompatible list and value candidates must produce exactly one successful mutation.');
+  assert.equal(failures.length, 1, 'incompatible list and value candidates must produce exactly one losing operation.');
+  assert.ok(['ATTRIBUTE_DEFINITION_CONFLICT', 'ATTRIBUTE_VALUE_INVALID'].some((reason) => hasReason(failures[0].reason, reason)),
+    'losing operation must return the authoritative definition or value rejection reason.');
   const listAfter = await readListState();
   assert.ok(Array.isArray(listAfter.definition?.allowedValues));
   assert.ok(listAfter.definition.allowedValues.includes(listAfter.variant?.attributes?.[listKey]),
     'committed variant value must belong to the committed definition list');
 
   const rollbackBaseline = await readListState();
+  const rollbackCandidate = JSON.parse(process.env.COMMERCE_V11_ROLLBACK_ALLOWED_VALUES_JSON ?? 'null');
+  assert.ok(Array.isArray(rollbackCandidate), 'V11 requires a rollback candidate list JSON array.');
+  assert.notDeepEqual(rollbackCandidate, rollbackBaseline.definition?.allowedValues, 'rollback must mutate the list before the injected failure.');
+  assert.ok(rollbackCandidate.includes(rollbackBaseline.variant?.attributes?.[listKey]), 'rollback candidate must be valid for the retained variant value.');
   await assert.rejects(withCatalogTransaction(strapi, 'exclusive', async () => {
-    await definitions.update({ documentId: listDefinitionId, data: { allowedValues: [...rollbackBaseline.definition.allowedValues] } });
+    await definitions.update({ documentId: listDefinitionId, data: { allowedValues: rollbackCandidate } });
     throw new Error('injected list postcondition failure');
   }), /injected list postcondition failure/);
   assert.deepEqual(await readListState(), rollbackBaseline, 'caught nested list failure must restore list, values and relations');

@@ -13,8 +13,15 @@ Owner has confirmed the copy and recovery snapshot.
    accepted F001 record in `specs/001-commerce-catalog/tasks.md`. Set
    `COMMERCE_BASELINE_SOURCE_SHA`, `COMMERCE_BASELINE_ARTIFACT_PATH`,
    `COMMERCE_BASELINE_ARTIFACT_SHA256`, `COMMERCE_UPGRADE_COPY_DIR`,
-   `COMMERCE_UPGRADE_COPY_ID`, `COMMERCE_DATABASE_NAME=commerce_validation_002_<synthetic_suffix>` and an
+   `COMMERCE_UPGRADE_COPY_ID`, `COMMERCE_DATABASE_NAME=commerce_validation_002_<synthetic_suffix>`,
+   `COMMERCE_F001_VALIDATION_HOST_DIR`, `COMMERCE_F001_VALIDATION_DATABASE_NAME`,
+   `COMMERCE_RECOVERY_SNAPSHOT_PATH` and an
    owner-only `COMMERCE_PRE_UPGRADE_CAPTURE_OUT` path outside the repository.
+   The guard resolves and compares both host paths/database names, then verifies
+   the recovery snapshot is nonempty and owner-only before loading Strapi. It
+   records the snapshot path and SHA-256 in the baseline for post-install
+   identity comparison. Keep the existing Feature 001 validation environment
+   untouched.
    The guard verifies Node 22.23.4, Strapi 5.67.0, installed package content
    equality with the accepted tarball and a loopback PostgreSQL database before
    capture. It records source/artifact/host/database/copy identity without
@@ -26,6 +33,10 @@ Owner has confirmed the copy and recovery snapshot.
    ATTRIBUTE_EDITOR_CAPTURE_OLD=1 node tests/integration/dist/tests/integration/attribute-editor-upgrade.acceptance.js
    ```
 
+   Before the initial V1 Strapi load, verify the baseline file's copy ID, host,
+   database and recovery snapshot identity against the current guarded inputs.
+   After schema sync, explicitly confirm `displayName` and `allowedValues` are
+   null on every retained legacy definition until Owner configuration.
    Also capture the old native Content Manager layouts and redacted public DTOs
    in Owner validation output. The TS capture file is written mode 0600.
 2. Stop the host and verify the recoverable snapshot. Preserve the old artifact

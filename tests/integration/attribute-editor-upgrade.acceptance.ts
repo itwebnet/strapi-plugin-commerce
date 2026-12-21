@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync, realpathSync } from 'node:fs';
-import { captureOwnerUpgradeBaseline, withOwnerStrapi } from './helpers/owner-host';
+import { assertV1CopyAndRecovery, captureOwnerUpgradeBaseline, withOwnerStrapi } from './helpers/owner-host';
 import { UIDS } from '../../server/src/uids';
 
 /** Run after Owner has made a recoverable snapshot and separately captured the old installation. */
 export async function verifyFeature002Upgrade(): Promise<void> {
+  const identity = assertV1CopyAndRecovery();
+  const capturePath = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
+  assert.ok(capturePath, 'V1 requires the separately captured old-artifact baseline before Strapi load.');
+  const before = JSON.parse(readFileSync(capturePath, 'utf8'));
+  assert.deepEqual(before.recoverySnapshot, identity.recovery, 'V1 must use the exact verified recovery snapshot captured before installation.');
+  assert.equal(before.copyId, identity.copyId);
+  assert.equal(before.database, identity.database);
+  assert.equal(before.hostDir, identity.hostDir);
   const firstStartup = await withOwnerStrapi(async (strapi) => {
-    const capturePath = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
-    assert.ok(capturePath, 'V1 requires the separately captured old-artifact baseline.');
-    const before = JSON.parse(readFileSync(capturePath, 'utf8'));
     assert.equal(before.sourceSha, '6e26a2b9a2b8628c7f90677c978f7f14a8bfb742', 'V1 baseline must bind the accepted Feature 001 source.');
     assert.equal(before.artifactSha256, 'bb764305f100f4653bcfc4a46e6074f712e3d3edcf7386483a744190b1f4c72d', 'V1 baseline must bind the accepted Feature 001 artifact.');
     assert.equal(before.nodeVersion, '22.23.4');
@@ -94,6 +99,10 @@ export async function verifyFeature002Upgrade(): Promise<void> {
       }
     }
     for (const uid of [UIDS.definition]) {
+      for (const row of after[uid]) {
+        assert.equal(row.displayName ?? null, null, 'new displayName metadata must remain null until explicit Owner configuration.');
+        assert.equal(row.allowedValues ?? null, null, 'new allowedValues metadata must remain null until explicit Owner configuration.');
+      }
       assert.deepEqual(legacy(after[uid]), legacy(before.snapshot[uid]), `retained state changed for ${uid}`);
     }
     return physical;
