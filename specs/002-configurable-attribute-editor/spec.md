@@ -8,6 +8,14 @@
 
 **Input**: User description: "Create a universal editor for product characteristics in the standard Strapi administration experience without manual JSON entry. Characteristics can be configured at category, product, and variant levels; applicable fields appear automatically and support text, integer, number, and boolean values with convenient value controls, requiredness and validation feedback. Existing values must be preserved without loss. Drafts, publication, permissions, server-side validation, and Feature 001 contracts must continue to work. Use synthetic data only."
 
+## Clarifications
+
+### Session 2026-12-21
+
+- Q: Должны ли характеристики поддерживать список допустимых значений, и если да, разрешать ли выбирать одно значение или несколько? → A: Разрешить администратору задать список допустимых значений с одиночным выбором; выбранное значение остаётся одиночным значением существующего типа и публичный контракт каталога не меняется.
+- Q: Если смена категории или определения сделает уже сохранённые значения несовместимыми, как должен поступить редактор? → A: Сохранять совместимые значения; несовместимые изменения блокировать и показывать администратору причину и конфликты для явного исправления, сохраняя правила Feature 001.
+- Q: Должен ли администратор задавать отдельное человекочитаемое название характеристики, и где оно должно отображаться? → A: У каждой характеристики есть стабильный технический идентификатор и отдельное человекочитаемое название; название отображается в настройке и редактировании в админке, публичный контракт каталога не меняется.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Configure category characteristics (Priority: P1)
@@ -64,8 +72,8 @@ As a catalog administrator, I can work with characteristics while using the exis
 - A number is submitted in a form that is not valid for its configured type; the value is rejected and the existing valid value remains unchanged.
 - Stored values are zero, false, an empty string, or absent; they remain distinguishable and are not lost through form initialization or saving.
 - A record has no applicable definitions; the characteristic editor remains usable without requiring JSON input.
-- A definition or category changes while records already contain values; changes that would invalidate saved draft or published values or relationships remain rejected. The editor must never silently discard or convert values.
-- A product's category or variant's parent product changes; existing Feature 001 reassignment restrictions apply, and the editing workflow for incompatible values is resolved in CLARIFY.
+- A definition or category changes while records already contain values; compatible values remain unchanged, and changes that would invalidate saved draft or published values or relationships are rejected with the affected records, fields, and reason identified. The editor must never silently discard or convert values.
+- A product's category or variant's parent product changes; existing Feature 001 reassignment restrictions apply, compatible saved values remain unchanged, and an incompatible change is blocked with the affected values and reason identified.
 - The editing user lacks permission to view or change a definition or value; protected data is not disclosed or modified.
 - A draft is incomplete because required values are absent; saving is allowed, but publication is rejected. Invalid supplied values are rejected even on draft save.
 
@@ -83,13 +91,13 @@ As a catalog administrator, I can work with characteristics while using the exis
 - **FR-008**: Definition and value operations MUST respect existing permissions; unauthorized operations MUST be denied and MUST NOT disclose protected data or change stored data.
 - **FR-009**: Characteristic editing MUST preserve the established Feature 001 catalog and public-read contracts.
 - **FR-010**: The editor MUST support characteristics without requiring category-specific application code or manual JSON entry for routine definition and value editing.
-- **FR-011**: The permitted definition and editing behavior for administrator-configured choice lists, including whether selection is single or multiple, MUST be resolved before planning. Existing public attribute values are scalar; a multiple-selection representation that changes this contract is not authorized by the current scope and would require an explicit Owner-approved scope and compatibility decision. [NEEDS CLARIFICATION: Should definitions support administrator-configured lists of allowed values, and if so should a value allow one selection or multiple selections?]
-- **FR-012**: The editor MUST preserve existing Feature 001 integrity rules for parent reassignment and definition changes/removal, including rejection of changes that invalidate any saved draft or published snapshot, no silent deletion or conversion, and the existing unpublish prerequisite for changing a published child's parent. The user-facing conflict resolution workflow MUST be resolved before planning. [NEEDS CLARIFICATION: How should the editor guide administrators through compatible parent/definition changes and conflicts requiring explicit correction of existing values within these rules?]
-- **FR-013**: How characteristic names are presented to administrators, including whether a distinct human-readable label is needed in addition to an identifier, MUST be resolved before planning. [NEEDS CLARIFICATION: Should administrators define a separate display label for each characteristic, and where must it appear?]
+- **FR-011**: Administrators MUST be able to configure a list of allowed values for a characteristic and select exactly one value from that list. The selected value MUST remain within the existing single-value type, and the public catalog contract MUST NOT change.
+- **FR-012**: The editor MUST preserve existing Feature 001 integrity rules for parent reassignment and definition changes/removal. Compatible saved values MUST remain unchanged. A change that would invalidate saved draft or published values or relationships MUST be rejected with the affected records, fields, and reason identified so an administrator can explicitly correct them before retrying. Values MUST NOT be silently deleted or converted. Changing a published child's parent MUST retain the existing unpublish prerequisite.
+- **FR-013**: Each characteristic MUST have a stable identifier and a separate human-readable name. The name MUST be shown when administrators configure definitions and enter values in the administration experience. The public catalog contract MUST NOT change to expose the name.
 
 ### Key Entities *(include if feature involves data)*
 
-- **Characteristic definition**: A category-scoped description of a characteristic, its applicable catalog level, supported value type, and requiredness.
+- **Characteristic definition**: A category-scoped description of a characteristic, with a stable identifier, a separate human-readable name, its applicable catalog level, supported value type, and requiredness.
 - **Characteristic value**: A value associated with a category, product, or variant and interpreted according to its applicable definition.
 - **Category**: The catalog grouping whose definitions determine applicable characteristics for its products and variants.
 - **Product**: A catalog record within a category that may have product-level characteristic values and variants.
@@ -111,5 +119,5 @@ As a catalog administrator, I can work with characteristics while using the exis
 - The supported characteristic types for this feature are the existing text, integer, number, and boolean types; this specification does not assume new stored value types.
 - Administrators use the standard Strapi administration experience for catalog management.
 - Synthetic data is used for specification examples and later validation.
-- The exact choice-list semantics, user-facing category and definition change conflict workflow within Feature 001 integrity rules, and field naming presentation remain open for CLARIFY; this specification does not select an implementation mechanism for them.
+- The human-readable name is for the standard administration experience; it does not alter the public catalog contract.
 - Orders, cart, checkout, payments, shipping, taxes, storefront work, deployment, npm or marketplace publication, and changes to ABS are outside this feature.
