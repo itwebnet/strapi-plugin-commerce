@@ -1,4 +1,15 @@
 import { issue, type CatalogErrorItem } from './errors';
+import { UIDS } from '../uids';
+
+export type CatalogRecordKind = 'category' | 'product' | 'variant' | 'definition' | 'collection' | 'unknown';
+export function classifyCatalogUid(uid: string): CatalogRecordKind {
+  if (uid === UIDS.category) return 'category';
+  if (uid === UIDS.product) return 'product';
+  if (uid === UIDS.variant) return 'variant';
+  if (uid === UIDS.definition) return 'definition';
+  if (uid === UIDS.collection) return 'collection';
+  return 'unknown';
+}
 
 export type RelationTarget = { documentId?: string; id?: number | string; status?: string };
 export type RelationValue = RelationTarget | string | number;

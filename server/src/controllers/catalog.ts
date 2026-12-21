@@ -26,6 +26,17 @@ export default ({ strapi }: { strapi: any }) => ({
       ctx.body = page; }
     catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
   },
+  async listCollections(ctx: any) {
+    try { ctx.body = await readPublicCatalog(strapi, 'collections', parsePage(ctx.query)); }
+    catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
+  async getCollection(ctx: any) {
+    try {
+      const page = await readPublicCatalog(strapi, 'collection', { ...parsePage(ctx.query), documentId: ctx.params.documentId });
+      if (!page) return publicError(ctx, 404, 'Catalog item not found');
+      ctx.body = page;
+    } catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
   async listProducts(ctx: any) {
     try { const page = await readPublicCatalog(strapi, 'products', parsePage(ctx.query));
       ctx.body = page; }

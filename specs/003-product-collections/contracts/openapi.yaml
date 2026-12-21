@@ -3,7 +3,7 @@ info:
   title: Strapi Commerce Public Collections
   version: 1.0.0
   description: >-
-    PLAN proposal: additive anonymous read-only API alongside Feature 001.
+    Approved additive anonymous read-only API alongside Feature 001.
     Only eligible published snapshots are returned regardless of caller privilege.
     Existing category/product routes and Product DTOs are unchanged.
     Both routes accept only single limit/offset parameters. Unknown keys including

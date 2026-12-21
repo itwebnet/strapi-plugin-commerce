@@ -12,6 +12,9 @@ test('eligible public DTOs include only complete published-chain data and omit p
   assert.equal(dto.variants[0].availability, 'available');
   assert.equal('id' in dto, false);
   assert.equal('publishedAt' in dto, false);
+  assert.deepEqual(Object.keys(dto).sort(), ['attributes', 'category', 'documentId', 'name', 'variants']);
+  assert.equal('collections' in dto, false);
+  assert.equal('collectionMembershipIds' in dto, false);
 });
 
 test('invalid category or missing complete variant hides the product', () => {

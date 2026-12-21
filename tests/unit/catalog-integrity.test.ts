@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canReparent, findSkuConflict, relationTargets, validateRelationCandidate, validateRetainedProductVariant } from '../../server/src/services/catalog-integrity';
+import { canReparent, classifyCatalogUid, findSkuConflict, relationTargets, validateRelationCandidate, validateRetainedProductVariant } from '../../server/src/services/catalog-integrity';
 import { validateDefinitionDelete } from '../../server/src/services/attribute-definition-service';
 import { createNativeValidationError } from '../../server/src/services/errors';
 import { registerCatalogMutationBoundary } from '../../server/src/services/catalog-mutation';
@@ -108,6 +108,13 @@ test('conflicting physical and logical aliases on the same relation object are r
   assert.equal(validateRelationCandidate('a', { set: [{ documentId: 'a', id: 8 }] }, physical, 'category', true).target, 'a');
 });
 
+test('collection UID is explicitly classified and never falls through variant or definition dispatch', () => {
+  assert.equal(classifyCatalogUid(UIDS.collection), 'collection');
+  assert.equal(classifyCatalogUid(UIDS.variant), 'variant');
+  assert.equal(classifyCatalogUid(UIDS.definition), 'definition');
+  assert.equal(classifyCatalogUid('plugin::other.thing'), 'unknown');
+});
+
 test('native product publication accepts a complete stored draft variant without publishing it', async () => {
   const category = { id: 1, documentId: 'cat', name: 'Category', attributes: {}, publishedAt: null };
   const pubCategory = { ...category, id: 2, publishedAt: 'now' };
@@ -122,7 +129,7 @@ test('native product publication accepts a complete stored draft variant without
     assert.equal(activeReads++, 0, 'plugin queries must be sequential on the same transaction');
     try {
       await Promise.resolve();
-      const allowed: Record<string, string[]> = { [UIDS.category]: ['products'], [UIDS.product]: ['category', 'variants'],
+      const allowed: Record<string, string[]> = { [UIDS.category]: ['products'], [UIDS.product]: ['category', 'variants', 'collections'],
         [UIDS.variant]: ['product'], [UIDS.definition]: ['category'] };
       for (const field of Object.keys(params.populate ?? {})) assert.ok(allowed[uid].includes(field), `invalid populate field ${uid}.${field}`);
       assert.equal(params.page, undefined);

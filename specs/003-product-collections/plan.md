@@ -2,7 +2,7 @@
 
 **Branch**: `003-product-collections` | **Date**: 2026-12-21 | **Spec**: [spec.md](./spec.md)
 
-**Stage**: PLAN proposal for independent Architect Review and Owner approval.
+**Stage**: Architect Review PASS; Owner approved for IMPLEMENT.
 **Approved input**: `69cec83c87ee2f1a0dbedaf37e257d6525b76a9b`;
 Spec Kit / `speckit-plan` 1.5.1; Constitution 1.0.0.
 **Record**: [Issue #5](https://github.com/itwebnet/strapi-plugin-commerce/issues/5).

@@ -30,8 +30,8 @@ No tasks.
 
 **Purpose**: Add the shared UID and guarded dispatch foundations required by both stories before implementing their feature paths.
 
-- [ ] T001 Register `plugin::commerce.collection` in `server/src/uids.ts` and the existing UID-driven optional GraphQL suppression path in `server/src/services/graphql.ts`.
-- [ ] T002 Extend explicit Collection classification in `server/src/services/catalog-mutation.ts` and `server/src/services/catalog-integrity.ts`; ensure Collection can never fall through existing Variant or AttributeDefinition dispatch branches.
+- [X] T001 Register `plugin::commerce.collection` in `server/src/uids.ts` and the existing UID-driven optional GraphQL suppression path in `server/src/services/graphql.ts`.
+- [X] T002 Extend explicit Collection classification in `server/src/services/catalog-mutation.ts` and `server/src/services/catalog-integrity.ts`; ensure Collection can never fall through existing Variant or AttributeDefinition dispatch branches.
 
 **Checkpoint**: Shared UID registration and mutation/integrity dispatch are explicit; no public behavior is added yet.
 
@@ -43,22 +43,22 @@ No tasks.
 
 ### Isolated unit tests — Codex prepares and executes in IMPLEMENT
 
-- [ ] T003 [P] [US1] Add focused Collection name and membership snapshot rule tests in `tests/unit/collection-service.test.ts`, covering nonblank names, duplicate-name allowance, canonical distinct sorted IDs, empty membership, legacy null/absent values, malformed snapshot rejection, and single-ID deletion cleanup.
-- [ ] T004 [US1] Add guarded mutation orchestration unit tests in `tests/unit/collection-lifecycle.test.ts` for Save, Publish, Discard, Clone, Collection lifecycle, caller snapshot stripping, both-state deletion cleanup, write ordering/write sets, and rollback propagation through the existing savepoint.
+- [X] T003 [P] [US1] Add focused Collection name and membership snapshot rule tests in `tests/unit/collection-service.test.ts`, covering nonblank names, duplicate-name allowance, canonical distinct sorted IDs, empty membership, legacy null/absent values, malformed snapshot rejection, and single-ID deletion cleanup.
+- [X] T004 [US1] Add guarded mutation orchestration unit tests in `tests/unit/collection-lifecycle.test.ts` for Save, Publish, Discard, Clone, Collection lifecycle, caller snapshot stripping, both-state deletion cleanup, write ordering/write sets, and rollback propagation through the existing savepoint.
 
 ### Implementation
 
-- [ ] T005 [P] [US1] Add and register the native Draft & Publish Collection schema in `server/src/content-types/collection/schema.ts` and `server/src/content-types/index.ts`; use generated `documentId`, permit duplicate names, and define no inverse Product field. Follow [data-model.md](data-model.md#collection) for constrained `Collection.name` and its identity.
-- [ ] T006 [US1] Add the optional unidirectional Product `collections` relation and private nullable `collectionMembershipIds` JSON field in `server/src/content-types/product/schema.ts`. Follow [data-model.md](data-model.md#product-additions) for `Product.collections` and `Product.collectionMembershipIds` constraints and visibility.
-- [ ] T007 [US1] Implement Collection name validation, snapshot canonicalization/validation, and focused maintenance helpers in `server/src/services/collection-service.ts`; follow [data-model.md](data-model.md#collection) for `Collection.name` and [data-model.md](data-model.md#product-additions) for `Product.collectionMembershipIds`.
-- [ ] T008 [US1] Integrate Product create/update/clone snapshot stamping, Product Publish snapshot validation/copy verification, and Product Discard relation/snapshot restoration into the existing guarded operation in `server/src/services/catalog-mutation.ts`; use the active transaction and approved primitives from `contracts/membership.md`.
-- [ ] T009 [US1] Integrate Collection create/update/publish/unpublish/discard/clone/delete handling in `server/src/services/catalog-mutation.ts` and `server/src/services/collection-service.ts`; on delete remove only the Collection ID from draft and published Product snapshots and verify the preservation/write-set invariants in `contracts/membership.md`.
-- [ ] T010 [US1] Preserve native full-page relation editing and saved layouts through `server/src/content-types/collection/schema.ts`, `server/src/content-types/product/schema.ts`, and the existing default Content Manager configuration in `server/src/register.ts`; keep `relationOpenMode: page` and do not add a custom selector or grant.
+- [X] T005 [P] [US1] Add and register the native Draft & Publish Collection schema in `server/src/content-types/collection/schema.ts` and `server/src/content-types/index.ts`; use generated `documentId`, permit duplicate names, and define no inverse Product field. Follow [data-model.md](data-model.md#collection) for constrained `Collection.name` and its identity.
+- [X] T006 [US1] Add the optional unidirectional Product `collections` relation and private nullable `collectionMembershipIds` JSON field in `server/src/content-types/product/schema.ts`. Follow [data-model.md](data-model.md#product-additions) for `Product.collections` and `Product.collectionMembershipIds` constraints and visibility.
+- [X] T007 [US1] Implement Collection name validation, snapshot canonicalization/validation, and focused maintenance helpers in `server/src/services/collection-service.ts`; follow [data-model.md](data-model.md#collection) for `Collection.name` and [data-model.md](data-model.md#product-additions) for `Product.collectionMembershipIds`.
+- [X] T008 [US1] Integrate Product create/update/clone snapshot stamping, Product Publish snapshot validation/copy verification, and Product Discard relation/snapshot restoration into the existing guarded operation in `server/src/services/catalog-mutation.ts`; use the active transaction and approved primitives from `contracts/membership.md`.
+- [X] T009 [US1] Integrate Collection create/update/publish/unpublish/discard/clone/delete handling in `server/src/services/catalog-mutation.ts` and `server/src/services/collection-service.ts`; on delete remove only the Collection ID from draft and published Product snapshots and verify the preservation/write-set invariants in `contracts/membership.md`.
+- [X] T010 [US1] Preserve native full-page relation editing and saved layouts through `server/src/content-types/collection/schema.ts` and `server/src/content-types/product/schema.ts`; keep `relationOpenMode: page` and do not add a custom selector or grant. `server/src/register.ts` needs no custom registration because the native relation and default view configuration are declared by the content-type schemas.
 
 ### Owner dynamic-acceptance preparation — Codex prepares; Owner runs later
 
-- [ ] T011 [US1] Adapt the guarded Owner host identity and upgrade-baseline checks for Feature 003 in `tests/integration/helpers/owner-host.ts`; retain existing guards and capture Collection/join storage plus Product JSON without dropping existing schema, row, relation, or layout captures.
-- [ ] T012 [US1] Prepare fresh-install, native curation, publication-isolation, authorization/deletion, and focused PostgreSQL atomicity acceptance cases in `tests/integration/product-collections.acceptance.ts` and `tests/integration/product-collections.acceptance.md`; prepare the retained-data-upgrade case in `tests/integration/product-collections-upgrade.acceptance.ts` and `tests/integration/product-collections-upgrade.acceptance.md`. Cover quickstart V1–V3, V5–V6; reuse existing guarded harnesses and do not execute these cases as Codex.
+- [X] T011 [US1] Adapt the guarded Owner host identity and upgrade-baseline checks for Feature 003 in `tests/integration/helpers/owner-host.ts`; retain existing guards, bind retained-data capture to the accepted Feature 002 artifact, capture Collection/join storage plus Product JSON, and preserve existing schema/row/relation capture. Keep native layout comparison as an explicit Owner observation, matching the existing Feature 002 procedure.
+- [X] T012 [US1] Prepare fresh-install, native curation, publication-isolation, authorization/deletion, and focused PostgreSQL atomicity acceptance cases in `tests/integration/product-collections.acceptance.ts` and `tests/integration/product-collections.acceptance.md`; prepare the retained-data-upgrade case in `tests/integration/product-collections-upgrade.acceptance.ts` and `tests/integration/product-collections-upgrade.acceptance.md`. Cover quickstart V1–V3, V5–V6; reuse existing guarded harnesses and do not execute these cases as Codex.
 
 **Checkpoint**: User Story 1 is ready for Owner dynamic acceptance after Architect static review and exact-revision Codex unit/source verification. Native Product Published-tab relation completeness is not an acceptance criterion; public membership restoration is.
 
@@ -70,18 +70,18 @@ No tasks.
 
 ### Isolated unit tests — Codex prepares and executes in IMPLEMENT
 
-- [ ] T013 [P] [US2] Add isolated public collection reader/controller unit tests in `tests/unit/public-collections.test.ts` for published snapshot membership, published Collection gating, Feature 001 eligibility/projection reuse, empty/hidden collections, strict query errors, filtering/order/hasMore before pagination, beyond-one-native-page fixtures, lock failure, and private-field exclusion.
-- [ ] T014 [US2] Extend only affected existing public catalog regression assertions in `tests/unit/public-catalog.test.ts` to prove old category and Product DTO/eligibility behavior remains unchanged when collection reads are added.
+- [X] T013 [P] [US2] Add isolated public collection reader/controller unit tests in `tests/unit/public-collections.test.ts` for published snapshot membership, published Collection gating, Feature 001 eligibility/projection reuse, empty/hidden collections, strict query errors, filtering/order/hasMore before pagination, beyond-one-native-page behavior, lock failure, and private-field exclusion.
+- [X] T014 [US2] Extend only affected existing public catalog regression assertions in `tests/unit/public-catalog.test.ts` to prove old category and Product DTO/eligibility behavior remains unchanged when collection reads are added.
 
 ### Implementation
 
-- [ ] T015 [US2] Add published Collection projection and paginated eligible Product assembly from the published private membership snapshot in `server/src/services/public-catalog.ts`; reuse the existing Feature 001 Product projection and apply eligibility, stable `documentId` order, and membership filtering before pagination.
-- [ ] T016 [US2] Add `GET /catalog/collections` and `GET /catalog/collections/:documentId` route registration in `server/src/routes/catalog.ts` and controller handlers in `server/src/controllers/catalog.ts`, using the approved OpenAPI response envelopes and shared read lock.
-- [ ] T017 [US2] Enforce strict `limit`/`offset` parsing, generic hidden/unknown collection errors, and unavailable handling for read-lock failure in `server/src/controllers/catalog.ts`, matching `specs/003-product-collections/contracts/openapi.yaml`.
+- [X] T015 [US2] Add published Collection projection and paginated eligible Product assembly from the published private membership snapshot in `server/src/services/public-catalog.ts`; reuse the existing Feature 001 Product projection and apply eligibility, stable `documentId` order, and membership filtering before pagination.
+- [X] T016 [US2] Add `GET /catalog/collections` and `GET /catalog/collections/:documentId` route registration in `server/src/routes/catalog.ts` and controller handlers in `server/src/controllers/catalog.ts`, using the approved OpenAPI response envelopes and shared read lock.
+- [X] T017 [US2] Enforce strict `limit`/`offset` parsing, generic hidden/unknown collection errors, and unavailable handling for read-lock failure in `server/src/controllers/catalog.ts`, matching `specs/003-product-collections/contracts/openapi.yaml`.
 
 ### Owner dynamic-acceptance preparation — Codex prepares; Owner runs later
 
-- [ ] T018 [US2] Prepare public Collection list/detail acceptance cases in `tests/integration/product-collections.acceptance.ts` for quickstart V4, including page boundaries, empty/no-eligible results, hidden/unknown identity equivalence, invalid/repeated/unsupported parameters, private-field exclusion, deterministic order, and comparisons against existing category/Product routes.
+- [X] T018 [US2] Prepare public Collection list/detail acceptance cases in `tests/integration/product-collections.acceptance.ts` for quickstart V4, including page boundaries, empty/no-eligible results, hidden/unknown identity equivalence, invalid/repeated/unsupported parameters, private-field exclusion, deterministic order, and comparisons against existing category/Product routes.
 
 **Checkpoint**: User Story 2 is ready for Owner public-contract acceptance after Architect static review and exact-revision Codex unit/source verification.
 
@@ -89,8 +89,15 @@ No tasks.
 
 **Purpose**: Finish only approved cross-story consistency and prepare exact-revision handoff evidence.
 
-- [ ] T019 Review the complete Feature 003 implementation diff against `specs/003-product-collections/spec.md`, `plan.md`, `data-model.md`, `contracts/`, and `quickstart.md`; resolve only in-scope mismatches and confirm no ABS or Feature 001–002 contract changes.
-- [ ] T020 Record exact-source Codex unit/source results and pending Owner V1–V6 evidence in the Issue #5 checkpoint using the evidence fields in `specs/003-product-collections/quickstart.md`; leave Issue #4 open and do not claim dynamic checks passed.
+- [X] T019 Review the complete Feature 003 implementation diff against `specs/003-product-collections/spec.md`, `plan.md`, `data-model.md`, `contracts/`, and `quickstart.md`; resolve only in-scope mismatches and confirm no ABS or Feature 001–002 contract changes.
+- [X] T020 Record exact-source Codex unit/source results and pending Owner V1–V6 evidence in the Issue #5 checkpoint using the evidence fields in `specs/003-product-collections/quickstart.md`; leave Issue #4 open and do not claim dynamic checks passed.
+
+## IMPLEMENT evidence
+
+- Runtime: Node.js `22.23.4`; npm `10.9.9`.
+- Executed: `npm run test:unit` (85 passed, 0 failed); `npm run typecheck` (passed); `npm run acceptance:compile` (passed; compile only); `git diff --check` (passed).
+- Prepared, not executed: Owner acceptance V1–V6. No integration, E2E, Strapi, PostgreSQL, container, migration, SDK build, installation or deployment checks were run.
+- Exact delivered source SHA and Issue #5 checkpoint: recorded after push in Issue #5. Issue #4 remains open.
 
 ## Dependencies and execution order
 

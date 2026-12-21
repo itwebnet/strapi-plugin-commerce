@@ -1,6 +1,6 @@
 # Administration Contract: Product Collections
 
-**Status**: PLAN proposal; native Strapi 5.67.0 CM interfaces are version-specific,
+**Status**: Approved design; native Strapi 5.67.0 CM interfaces are version-specific,
 not a new stable management REST API.
 
 ## Administrator workflow

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Approved for IMPLEMENT
 
 **Input**: User-approved purpose and boundaries from Issue #5: add reusable, manually curated product collections, selectable while editing a product in the standard Strapi Content Manager. A product can belong to multiple collections without duplicating the product, its variants, SKU, price, or stock. Collections are independent of the product's single owning category and of website navigation. External applications consume collections and their products through a documented headless catalog API. Preserve Features 001–002 contracts; do not modify ABS. Menus, site pages, automatic collections, brands, promotions, orders, cart, checkout, payments, shipping, deployment, and publication are outside scope. Release gate Issue #4 remains open.
 

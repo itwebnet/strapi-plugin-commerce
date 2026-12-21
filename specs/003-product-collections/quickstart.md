@@ -1,8 +1,8 @@
 # Quickstart and Validation: Product Collections
 
-**Status**: PLAN guide; every unit/source implementation check and dynamic scenario
-below is **not run** for Feature 003. PLAN executes documentation/Git checks only.
-This guide does not authorize TASKS, IMPLEMENT, runtime, release or deployment.
+**Status**: IMPLEMENT handoff guide. Unit/source checks are recorded in the
+implementation task checkpoint. V1–V6 are prepared for Owner execution after
+independent Architect static approval; none is run by Codex.
 
 ## Responsibility and exact revision
 
@@ -172,9 +172,8 @@ Use Issue #5 for exact source SHA, artifact SHA-256 if built, host/database/peer
 browser versions, relevant configuration, exact guarded commands/manual actions,
 actual sanitized output and result. Distinguish inspected, prepared, executed,
 passed, failed and not run. Reuse referenced baseline proof; no stale SHA substitution.
-Record PLAN delivery in Issue #5 after commit/push and actual remote SHA verification.
+Record IMPLEMENT delivery in Issue #5 after commit/push and actual remote SHA verification.
 
 Issue #4 remains open: prior deferred Feature 001–002/release validation is neither
-passed nor waived. After PLAN, STOP for independent Architect Review and Owner
-approval. Do not create TASKS or execute IMPLEMENT, tests, runtime, merge, npm
-publication, deployment or any ABS change in this stage.
+passed nor waived. IMPLEMENT ends after delivery for independent Architect Review
+and Owner approval. Do not run V1–V6, merge, publish packages, deploy, or change ABS.

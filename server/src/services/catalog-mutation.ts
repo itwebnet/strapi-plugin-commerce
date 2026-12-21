@@ -7,6 +7,8 @@ import { validateDefinitionSave, validateDefinitionDelete } from './attribute-de
 import { validateCategory } from './category-service';
 import { validateProduct } from './product-service';
 import { validateVariant } from './variant-service';
+import { canonicalMembershipIds, collectionIdsFromRelation, discardCallerMembershipSnapshot, removeDeletedCollectionMembership, restoreDraftMembership,
+  stampDraftMembership, validateCollectionName, validateMembershipSnapshot } from './collection-service';
 import { withCatalogTransaction } from './catalog-transaction';
 
 type StrapiLike = {
@@ -28,8 +30,9 @@ const inverseFields: Record<string, string[]> = {
   [UIDS.product]: ['variants'],
 };
 function populateFor(uid: string): Record<string, unknown> {
+  if (uid === UIDS.collection) return {};
   if (uid === UIDS.category) return { products: true };
-  if (uid === UIDS.product) return { category: true, variants: true };
+  if (uid === UIDS.product) return { category: true, variants: true, collections: true };
   if (uid === UIDS.variant) return { product: { populate: { category: true } } };
   return { category: true };
 }
@@ -230,6 +233,13 @@ async function validateRetainedVariantState(strapi: StrapiLike, affectedProductI
 }
 
 async function validateRecord(strapi: StrapiLike, uid: string, documentId: string | undefined, data: Record<string, any>, status: string | undefined, clone = false): Promise<void> {
+  if (uid === UIDS.collection) {
+    const current = documentId ? await strapi.documents(uid).findOne({ documentId, status: 'draft' }) : undefined;
+    const name = Object.hasOwn(data, 'name') ? data.name : current?.name;
+    if (!validateCollectionName(name)) throw await createHostValidationError(strapi.dirs.app.root, [issue('name', 'Collection name must not be blank.', 'COLLECTION_INVALID')]);
+    return;
+  }
+  if (uid === UIDS.product) discardCallerMembershipSnapshot(data);
   const current = documentId ? await strapi.documents(uid).findOne({ documentId, ...(uid === UIDS.definition ? {} : {status: 'draft'}), populate: populateFor(uid) }) : undefined;
   // Content Manager sends edited JSON fields as serialized text. Normalize
   // only the supplied map before validation and pass that same object to
@@ -243,6 +253,14 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
   if (!Object.hasOwn(data, 'name') && candidate.name === null) delete candidate.name;
   const publish = status === 'published' || status === 'publish';
   const errors: CatalogErrorItem[] = [];
+
+  if (uid === UIDS.product && publish) {
+    try {
+      const savedIds = validateMembershipSnapshot(current?.collectionMembershipIds);
+      const relationIds = await collectionIdsFromRelation(current?.collections ?? []);
+      if (JSON.stringify(savedIds) !== JSON.stringify(relationIds)) errors.push(issue('collections', 'Saved collection selection is inconsistent.', 'RELATIONSHIP_CONFLICT'));
+    } catch { errors.push(issue('collections', 'Saved collection selection is invalid.', 'RELATIONSHIP_CONFLICT')); }
+  }
 
   for (const field of inverseFields[uid] ?? []) {
     if (Object.hasOwn(data, field)) {
@@ -471,6 +489,7 @@ async function validatePostcondition(strapi: StrapiLike, uid: string, action: st
 
 type CatalogGraph = {
   categories: any[]; publishedCategories: any[];
+  collections: any[]; publishedCollections: any[];
   products: any[]; publishedProducts: any[];
   variants: any[]; publishedVariants: any[];
   definitions: any[];
@@ -480,6 +499,8 @@ async function readGraph(strapi: StrapiLike): Promise<CatalogGraph> {
   return {
     categories: await allRows(strapi, UIDS.category, 'draft'),
     publishedCategories: await allRows(strapi, UIDS.category, 'published'),
+    collections: await allRows(strapi, UIDS.collection, 'draft'),
+    publishedCollections: await allRows(strapi, UIDS.collection, 'published'),
     products: await allRows(strapi, UIDS.product, 'draft', { category: true }),
     publishedProducts: await allRows(strapi, UIDS.product, 'published', { category: true }),
     variants: await allRows(strapi, UIDS.variant, 'draft', { product: true }),
@@ -492,6 +513,7 @@ function anchorMap(graph: CatalogGraph): Map<string, string | undefined> {
   const anchors = new Map<string, string | undefined>();
   for (const [uid, rows, field] of [
     [UIDS.category, graph.categories, ''],
+    [UIDS.collection, graph.collections, ''],
     [UIDS.product, graph.products, 'category'],
     [UIDS.variant, graph.variants, 'product'],
     [UIDS.definition, graph.definitions, 'category'],
@@ -506,6 +528,7 @@ function graphReference(graph: CatalogGraph, key: string): CatalogErrorItem['ref
   if (!uid) return undefined;
   const documentId = key.slice(uid.length + 1);
   const rows = uid === UIDS.category ? [...graph.categories, ...graph.publishedCategories]
+    : uid === UIDS.collection ? [...graph.collections, ...graph.publishedCollections]
     : uid === UIDS.product ? [...graph.products, ...graph.publishedProducts]
       : uid === UIDS.variant ? [...graph.variants, ...graph.publishedVariants] : graph.definitions;
   const row = rows.find((item) => item.documentId === documentId);
@@ -537,6 +560,7 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
   const byId = (rows: any[]) => new Map<string, any>(rows.map((row) => [row.documentId, row]));
   const categories = byId(after.categories);
   const publishedCategories = byId(after.publishedCategories);
+  const collections = byId(after.collections);
   const products = byId(after.products);
   const publishedProducts = byId(after.publishedProducts);
   const variants = byId(after.variants);
@@ -567,6 +591,12 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
     if (!categories.has(row.documentId)) errors.push({ ...issue('documentId', 'Published category lost its draft.', 'RELATIONSHIP_CONFLICT'),
       references: [{ uid: UIDS.category, documentId: row.documentId, field: 'documentId', status: 'published' }] });
     errors.push(...referencedErrors(validateCategory(row, definitions, row.documentId, true), UIDS.category, row));
+  }
+  for (const row of after.publishedCollections) {
+    if (!collections.has(row.documentId)) errors.push({ ...issue('documentId', 'Published collection lost its draft.', 'RELATIONSHIP_CONFLICT'),
+      references: [{ uid: UIDS.collection, documentId: row.documentId, field: 'documentId', status: 'published' }] });
+    if (!validateCollectionName(row.name)) errors.push({ ...issue('name', 'Published collection name must not be blank.', 'RELATIONSHIP_CONFLICT'),
+      references: [{ uid: UIDS.collection, documentId: row.documentId, field: 'name', status: 'published' }] });
   }
   const completeByProduct = new Map<string, { documentId: string; complete: boolean }[]>();
   const skuOwners = new Map<string, string>();
@@ -652,9 +682,37 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
       }
       if (context.action === 'discardDraft') await validateDiscard(strapi, context.uid, context.params.documentId);
 
+      const publishMembership = context.uid === UIDS.product && context.action === 'publish'
+        ? validateMembershipSnapshot((await strapi.documents(UIDS.product).findOne({ documentId: ids[0], status: 'draft' }))?.collectionMembershipIds)
+        : undefined;
+      const deleteMembership = context.uid === UIDS.collection && context.action === 'delete'
+        ? await Promise.all(['draft', 'published'].map(async (status) => (await allRows(strapi, UIDS.product, status as 'draft' | 'published'))
+          .filter((row) => validateMembershipSnapshot(row.collectionMembershipIds).includes(context.params.documentId))))
+        : undefined;
+      const discardMembership = context.uid === UIDS.product && context.action === 'discardDraft'
+        ? validateMembershipSnapshot((await strapi.documents(UIDS.product).findOne({ documentId: context.params.documentId, status: 'published' }))?.collectionMembershipIds)
+        : undefined;
+      if (context.uid === UIDS.product && context.action === 'update') delete context.params.data?.collectionMembershipIds;
+
       const before = await readGraph(strapi);
       const result = await next();
       const resultId = result?.documentId;
+      if (context.uid === UIDS.product && ['create', 'update', 'clone'].includes(context.action)) {
+        const membershipId = resultId ?? context.params.documentId;
+        if (typeof membershipId === 'string') await stampDraftMembership(strapi, membershipId);
+      }
+      if (deleteMembership && context.uid === UIDS.collection) {
+        await removeDeletedCollectionMembership(strapi, deleteMembership, context.params.documentId);
+      }
+      if (discardMembership && context.uid === UIDS.product) {
+        await restoreDraftMembership(strapi, context.params.documentId, discardMembership);
+      }
+      if (publishMembership && context.uid === UIDS.product) {
+        const published = await strapi.documents(UIDS.product).findOne({ documentId: ids[0], status: 'published' });
+        if (JSON.stringify(validateMembershipSnapshot(published?.collectionMembershipIds)) !== JSON.stringify(publishMembership)) {
+          throw await createHostValidationError(strapi.dirs.app.root, [issue('collections', 'Product publication did not preserve the saved collection selection.', 'RELATIONSHIP_CONFLICT')]);
+        }
+      }
       if (context.action === 'clone' && resultId) await validateRecord(strapi, context.uid, resultId, {}, 'draft');
       const postIds = [resultId ?? context.params.documentId].filter((id): id is string => typeof id === 'string');
       if (context.action === 'create' || context.action === 'update' || context.action === 'publish' || context.action === 'unpublish' ||

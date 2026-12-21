@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-21. **Approved base**:
 `69cec83c87ee2f1a0dbedaf37e257d6525b76a9b`. Spec Kit 1.5.1;
-Constitution 1.0.0. **Status**: static findings and PLAN proposals, not runtime proof.
+Constitution 1.0.0. **Status**: approved static design findings, not runtime proof.
 
 ## Evidence and current state
 

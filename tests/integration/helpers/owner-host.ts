@@ -8,8 +8,8 @@ function command(args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-const feature001AcceptedSource = '6e26a2b9a2b8628c7f90677c978f7f14a8bfb742';
-const feature001AcceptedArtifact = 'bb764305f100f4653bcfc4a46e6074f712e3d3edcf7386483a744190b1f4c72d';
+const feature002AcceptedSource = 'e34a360e177d6de84ceb0343bd5f38dd540bc0a4';
+const feature002AcceptedArtifact = '1366c3bbe3eb346726d481457554f04800eaebbf67b770db2759bcbf4e79677c';
 const packageEntries = ['package.json', 'dist/server/index.js', 'dist/server/index.mjs', 'dist/admin/index.js', 'dist/admin/index.mjs'];
 
 function artifactDigest(artifactPath: string): string {
@@ -73,7 +73,7 @@ export function assertV1CopyAndRecovery(): { hostDir: string; database: string; 
   const protectedRelationship = path.relative(resolvedHost, protectedHost);
   const nested = (relative: string) => relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
   if (nested(hostRelationship) || nested(protectedRelationship) || database === protectedDatabase) {
-    throw new Error('V1 upgrade copy must be separate from the Feature 001 validation environment.');
+    throw new Error('V1 upgrade copy must be separate from the retained Feature 001 validation environment.');
   }
   return { hostDir: resolvedHost, database, copyId, recovery: assertRecoverySnapshot(recoveryPath) };
 }
@@ -97,10 +97,12 @@ function assertInstalledArtifact(hostDir: string, artifactPath: string): void {
   }
 }
 
-function physicalTableNames(strapi: any): { names: string[]; contentTables: Record<string, string> } {
+function physicalTableNames(strapi: any, includeCollections = true): { names: string[]; contentTables: Record<string, string> } {
   const names = new Set<string>();
   const contentTables: Record<string, string> = {};
-  for (const uid of ['plugin::commerce.category', 'plugin::commerce.product', 'plugin::commerce.variant', 'plugin::commerce.attribute-definition']) {
+  const uids = ['plugin::commerce.category', 'plugin::commerce.product', 'plugin::commerce.variant', 'plugin::commerce.attribute-definition',
+    ...(includeCollections ? ['plugin::commerce.collection'] : [])];
+  for (const uid of uids) {
     const metadata = strapi.db.metadata.get(uid);
     if (typeof metadata?.tableName !== 'string') throw new Error(`Physical table metadata is unavailable for ${uid}.`);
     contentTables[uid] = metadata.tableName;
@@ -113,8 +115,8 @@ function physicalTableNames(strapi: any): { names: string[]; contentTables: Reco
   return { names: [...names].sort(), contentTables };
 }
 
-async function capturePhysicalCatalog(strapi: any): Promise<Record<string, unknown>> {
-  const { names, contentTables } = physicalTableNames(strapi);
+export async function capturePhysicalCatalog(strapi: any, includeCollections = true): Promise<Record<string, unknown>> {
+  const { names, contentTables } = physicalTableNames(strapi, includeCollections);
   const columns = await strapi.db.connection('information_schema.columns')
     .select('table_name', 'column_name', 'data_type', 'is_nullable', 'column_default', 'ordinal_position')
     .where({ table_schema: 'public' }).whereIn('table_name', names).orderBy(['table_name', 'ordinal_position']);
@@ -126,14 +128,14 @@ async function capturePhysicalCatalog(strapi: any): Promise<Record<string, unkno
   return { names, contentTables, columns, rows };
 }
 
-function assertAcceptedFeature001Artifact(): { sourceSha: string; artifactPath: string; artifactSha: string } {
+function assertAcceptedFeature002Artifact(): { sourceSha: string; artifactPath: string; artifactSha: string } {
   const sourceSha = process.env.COMMERCE_BASELINE_SOURCE_SHA;
   const artifactPath = process.env.COMMERCE_BASELINE_ARTIFACT_PATH;
   const artifactSha = process.env.COMMERCE_BASELINE_ARTIFACT_SHA256;
-  if (sourceSha !== feature001AcceptedSource || artifactSha !== feature001AcceptedArtifact || !artifactPath) {
-    throw new Error('V1 baseline must bind the accepted Feature 001 source SHA and artifact SHA-256 recorded in specs/001-commerce-catalog/tasks.md.');
+  if (sourceSha !== feature002AcceptedSource || artifactSha !== feature002AcceptedArtifact || !artifactPath) {
+    throw new Error('V1 baseline must bind the accepted Feature 002 source SHA and artifact SHA-256 recorded in specs/002-configurable-attribute-editor/tasks.md.');
   }
-  if (artifactDigest(artifactPath) !== feature001AcceptedArtifact) throw new Error('Feature 001 baseline artifact digest does not match the accepted artifact.');
+  if (artifactDigest(artifactPath) !== feature002AcceptedArtifact) throw new Error('Feature 002 baseline artifact digest does not match the accepted artifact.');
   return { sourceSha, artifactPath: path.resolve(artifactPath), artifactSha };
 }
 
@@ -144,9 +146,9 @@ export function assertApprovedSource(): { repo: string; sha: string } {
   const branch = command(['-C', repo, 'branch', '--show-current']);
   const head = command(['-C', repo, 'rev-parse', 'HEAD']);
   const remote = command(['-C', repo, 'remote', 'get-url', 'origin']);
-  const remoteSha = command(['-C', repo, 'ls-remote', 'origin', 'refs/heads/002-configurable-attribute-editor']).split('\t')[0];
+  const remoteSha = command(['-C', repo, 'ls-remote', 'origin', 'refs/heads/003-product-collections']).split('\t')[0];
   const status = command(['-C', repo, 'status', '--porcelain']);
-  if (branch !== '002-configurable-attribute-editor' || head !== approved || remoteSha !== approved ||
+  if (branch !== '003-product-collections' || head !== approved || remoteSha !== approved ||
     remote !== 'https://github.com/itwebnet/strapi-plugin-commerce.git' || status !== '') {
     throw new Error('Source guard failed: branch, local/remote SHA, origin or worktree does not match the approved clean revision.');
   }
@@ -250,10 +252,10 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
   }
 }
 
-/** Old-artifact capture is deliberately separate from the Feature 002 package guard. */
+/** Old-artifact capture is deliberately separate from the Feature 003 package guard. */
 export async function captureOwnerUpgradeBaseline(): Promise<void> {
   if (process.versions.node !== '22.23.4') throw new Error(`Upgrade baseline capture requires Node.js 22.23.4; received ${process.versions.node}.`);
-  const accepted = assertAcceptedFeature001Artifact();
+  const accepted = assertAcceptedFeature002Artifact();
   const identity = assertV1CopyAndRecovery();
   const hostDir = identity.hostDir;
   const output = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
@@ -266,7 +268,7 @@ export async function captureOwnerUpgradeBaseline(): Promise<void> {
   const hostRequire = createRequire(path.join(resolvedHost, 'package.json'));
   if (hostRequire('@strapi/strapi/package.json').version !== '5.67.0') throw new Error('Upgrade copy must use Strapi 5.67.0.');
   const installed = hostRequire('strapi-plugin-commerce/package.json');
-  if (installed.name !== 'strapi-plugin-commerce' || installed.version !== '0.1.0') throw new Error('Upgrade copy is not running the accepted Feature 001 Commerce package identity.');
+  if (installed.name !== 'strapi-plugin-commerce' || installed.version !== '0.1.0') throw new Error('Upgrade copy is not running the accepted Feature 002 Commerce package identity.');
   assertInstalledArtifact(resolvedHost, accepted.artifactPath);
   process.chdir(resolvedHost);
   process.env.ENV_PATH = path.join(resolvedHost, '.env');
@@ -289,7 +291,7 @@ export async function captureOwnerUpgradeBaseline(): Promise<void> {
     snapshot['plugin::commerce.attribute-definition'] = await strapi.documents('plugin::commerce.attribute-definition').findMany({ populate: '*' });
     const schema = Object.fromEntries(['plugin::commerce.category', 'plugin::commerce.product', 'plugin::commerce.variant', 'plugin::commerce.attribute-definition']
       .map((uid) => [uid, strapi.contentTypes[uid].attributes]));
-    const physical = await capturePhysicalCatalog(strapi);
+    const physical = await capturePhysicalCatalog(strapi, false);
     writeFileSync(resolvedOutput, `${JSON.stringify({
       sourceSha: accepted.sourceSha,
       artifactPath: accepted.artifactPath,

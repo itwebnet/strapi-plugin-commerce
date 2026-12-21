@@ -1,6 +1,6 @@
 # Membership and Compatibility Contract
 
-**Status**: proposed bounded extension for explicit PLAN approval. The existing
+**Status**: Owner-approved bounded extension for IMPLEMENT. The existing
 Document Service-only caller interface remains. This contract proposes a narrow
 internal native database maintenance exception; it is not permission for callers to
 bypass guards. Native-only alternatives and necessity are in [research R2](../research.md#r2--publication-isolation-and-independent-publication).

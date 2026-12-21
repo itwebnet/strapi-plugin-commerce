@@ -1,6 +1,6 @@
 # Data Model: Product Collections
 
-**Status**: PLAN proposal; approval and native runtime validation pending.
+**Status**: Approved design for IMPLEMENT; native runtime validation pending.
 Authoritative input: [spec.md](./spec.md), plus the Owner's PLAN decision recorded
 in [research R2](./research.md#r2--publication-isolation-and-independent-publication).
 
@@ -29,7 +29,7 @@ are unchanged; a Product still has one category and its own existing variants.
 | Field | Storage / constraints | Authority |
 | --- | --- | --- |
 | collections | Optional native unidirectional manyToMany to Collection; zero or more distinct logical targets | Native product draft selection; no inversedBy/mappedBy |
-| collectionMembershipIds | Nullable native JSON; canonical array of distinct nonempty Collection documentIds, sorted by stable identity; new records default to [] | Private server-derived membership set per Product snapshot |
+| collectionMembershipIds | Nullable native JSON with no database default; the guarded Product create/update path stamps a canonical array of distinct nonempty Collection documentIds sorted by stable identity (empty membership is `[]`) | Private server-derived membership set per Product snapshot |
 
 `collectionMembershipIds` is private to the server, excluded from CM schema with native `visible: false`, hidden through
 `config.attributes.<field>.hidden`, with Content API `private: true` and no user
@@ -83,7 +83,8 @@ IDs, both snapshots, parent links, attribute maps/scalar kinds and native layout
 No content backfill, schema reset, custom DDL or old-record republishing.
 
 Legacy absent/null JSON is interpreted as [] because no legacy collections exist;
-new saved products must have a valid derived array. Invalid non-null JSON is an
+Product Save stamps `[]` for new empty memberships without a database default or
+upgrade backfill. Invalid non-null JSON is an
 integrity failure, never a reason to use current draft membership. No public
 collection match may be inferred from malformed state.
 
