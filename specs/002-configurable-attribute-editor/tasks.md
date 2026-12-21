@@ -173,3 +173,9 @@
 - Dependency delta review remains as previously recorded: `@strapi/strapi@5.67.0` is dev-only; the lockfile adds 1,502 package keys and changes no pre-existing locked versions. The 39 reported advisories (33 moderate, 6 high) remain for pre-release assessment; no unrelated dependency remediation was performed.
 - No Strapi runtime, browser/HTTP acceptance, PostgreSQL, container, migration, SDK build, host installation, or V1–V12 execution was performed. These checks remain pending Owner execution after independent static approval.
 - This correction tree's test evidence will be bound to the exact delivered source SHA in the Issue #3 checkpoint. Architect review and Owner approval remain pending.
+
+### Architect correction following round 2
+
+- Codex's round-2 evidence (65 isolated units, target Node 22.23.4, typecheck, acceptance compilation) applies to `28bde241e987dfd28658f82b84daf35991d178ee` only.
+- Architect corrected native CM flat pagination query parameters; permission-checked nested attribute feedback against readable definition metadata and collapsed protected cross-record keys before grouping; routed definition/reparent conflict feedback to edited native roots; verified actual V1 host and baseline identity before Strapi load. Added isolated regression cases for the native page request and permission-safe error paths.
+- Exact corrected SHA is recorded in Issue #3. Required unit/source checks for this correction are pending Owner execution; no Architect checks were executed. V1–V12 remain pending. No approval to validate or merge is implied.

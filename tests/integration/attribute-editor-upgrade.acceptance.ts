@@ -6,6 +6,7 @@ import { UIDS } from '../../server/src/uids';
 /** Run after Owner has made a recoverable snapshot and separately captured the old installation. */
 export async function verifyFeature002Upgrade(): Promise<void> {
   const identity = assertV1CopyAndRecovery();
+  assert.equal(realpathSync(process.env.COMMERCE_HOST_DIR ?? ''), identity.hostDir, 'The actual upgrade host must be the approved copy before Strapi load.');
   const capturePath = process.env.COMMERCE_PRE_UPGRADE_CAPTURE_OUT;
   assert.ok(capturePath, 'V1 requires the separately captured old-artifact baseline before Strapi load.');
   const before = JSON.parse(readFileSync(capturePath, 'utf8'));
@@ -13,6 +14,10 @@ export async function verifyFeature002Upgrade(): Promise<void> {
   assert.equal(before.copyId, identity.copyId);
   assert.equal(before.database, identity.database);
   assert.equal(before.hostDir, identity.hostDir);
+  assert.equal(before.sourceSha, '6e26a2b9a2b8628c7f90677c978f7f14a8bfb742');
+  assert.equal(before.artifactSha256, 'bb764305f100f4653bcfc4a46e6074f712e3d3edcf7386483a744190b1f4c72d');
+  assert.equal(before.nodeVersion, '22.23.4');
+  assert.equal(before.strapiVersion, '5.67.0');
   const firstStartup = await withOwnerStrapi(async (strapi) => {
     assert.equal(before.sourceSha, '6e26a2b9a2b8628c7f90677c978f7f14a8bfb742', 'V1 baseline must bind the accepted Feature 001 source.');
     assert.equal(before.artifactSha256, 'bb764305f100f4653bcfc4a46e6074f712e3d3edcf7386483a744190b1f4c72d', 'V1 baseline must bind the accepted Feature 001 artifact.');

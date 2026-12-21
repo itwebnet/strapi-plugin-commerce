@@ -173,8 +173,8 @@ export async function resolveAttributeScope(request: ScopeRequest): Promise<Scop
     { params: {
       'filters[category][documentId][$eq]': categoryId!,
       'filters[level][$eq]': level,
-      'pagination[page]': page,
-      'pagination[pageSize]': 100,
+      page,
+      pageSize: 100,
     } },
   ), categoryId, level);
 }

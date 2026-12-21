@@ -7,6 +7,8 @@ export type CatalogErrorItem = {
   path: string | NativeErrorPath;
   message: string;
   reason: string;
+  /** Internal definition identity for permission-checking nested attribute feedback. */
+  attributeDefinitionId?: string | null;
   references?: Array<{ uid: string; documentId: string; field: string; status?: 'draft' | 'published' }>;
 };
 
@@ -70,13 +72,37 @@ export async function projectConflictErrors(strapi: ValidationStrapi | undefined
   const context = strapi?.requestContext?.get?.();
   const ability = context?.state?.userAbility;
   const ordinary: CatalogErrorItem[] = [];
+  const hiddenOrdinary = new Set<string>();
+  const canReadDefinition = async (id: string, key: string): Promise<boolean> => {
+    if (!ability || !strapi?.documents || !strapi.plugin) return false;
+    try {
+      const uid = 'plugin::commerce.attribute-definition';
+      const row = await strapi.documents(uid).findOne({ documentId: id });
+      if (!row || row.documentId !== id) return false;
+      const checker = strapi.plugin('content-manager').service('permission-checker').create({ userAbility: ability, model: uid });
+      const fields = ['key', 'valueType', 'required', 'allowedValues'];
+      if (!checker.can(NATIVE_READ_ACTION, row) || !fields.every((field) => checker.can(NATIVE_READ_ACTION, row, field))) return false;
+      const output = await checker.sanitizeOutput(row);
+      return output.documentId === id && output.key === key && fields.every((field) => Object.hasOwn(output, field));
+    } catch { return false; }
+  };
   const referenced = new Map<string, { safe: ReturnType<typeof safeNativeError>; readable: Set<string>; hidden: boolean }>();
   for (const error of errors) {
     if (!error.references?.length) {
-      ordinary.push(safeNativeError(error));
+      const safe = safeNativeError(error);
+      if (safe.path[0] === 'attributes' && safe.path.length > 1 &&
+        (!error.attributeDefinitionId || !await canReadDefinition(error.attributeDefinitionId, String(safe.path[1])))) {
+        if (!hiddenOrdinary.has(safe.reason)) {
+          hiddenOrdinary.add(safe.reason);
+          ordinary.push({ path: ['attributes'], reason: safe.reason, message: 'A catalog characteristic conflicts with this change.' });
+        }
+      } else ordinary.push(safe);
       continue;
     }
     const safe = safeNativeError(error, true);
+    // Cross-record paths belong to the edited root, not to an arbitrary affected map.
+    // Redact nested keys before grouping so protected-key multiplicity cannot leak.
+    safe.path = safe.path.slice(0, 1);
     const groupKey = `${safe.reason}:${JSON.stringify(safe.path)}`;
     const group = referenced.get(groupKey) ?? { safe, readable: new Set<string>(), hidden: false };
     for (const reference of error.references) {

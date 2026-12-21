@@ -47,6 +47,9 @@ export function validateAttributeMap(
   const map = values as Record<string, unknown>;
   const ownDefinitions = definitions.filter((d) => d.categoryId === categoryId && d.level === level);
   const byKey = new Map(ownDefinitions.map((d) => [d.key, d]));
+  const definitionIssue = (definition: AttributeDefinition, field: string, message: string, reason: string): CatalogErrorItem => ({
+    ...issue(field, message, reason), attributeDefinitionId: definition.documentId ?? null,
+  });
   for (const [key, value] of Object.entries(map)) {
     const field = `${path}.${key}`;
     if (unsafeKeys.has(key) || !KEY.test(key)) {
@@ -59,7 +62,7 @@ export function validateAttributeMap(
       continue;
     }
     if (value === null || Array.isArray(value) || (typeof value === 'object' && value !== null)) {
-      errors.push(issue(field, 'Nested values and null are not supported.', 'ATTRIBUTE_VALUE_INVALID'));
+      errors.push(definitionIssue(definition, field, 'Nested values and null are not supported.', 'ATTRIBUTE_VALUE_INVALID'));
       continue;
     }
     const valid = definition.valueType === 'string'
@@ -69,18 +72,18 @@ export function validateAttributeMap(
         : definition.valueType === 'integer'
           ? typeof value === 'number' && Number.isSafeInteger(value)
           : typeof value === 'number' && Number.isFinite(value);
-    if (!valid) errors.push(issue(field, `Value must be ${definition.valueType}.`, 'ATTRIBUTE_VALUE_INVALID'));
+    if (!valid) errors.push(definitionIssue(definition, field, `Value must be ${definition.valueType}.`, 'ATTRIBUTE_VALUE_INVALID'));
     else if (definition.required && typeof value === 'string' && value.length === 0) {
-      errors.push(issue(field, 'Required string must not be empty.', 'ATTRIBUTE_VALUE_INVALID'));
+      errors.push(definitionIssue(definition, field, 'Required string must not be empty.', 'ATTRIBUTE_VALUE_INVALID'));
     } else if (Array.isArray(definition.allowedValues) && !definition.allowedValues.some((option) => option === value)) {
-      errors.push(issue(field, 'Choose a configured value.', 'ATTRIBUTE_VALUE_INVALID'));
+      errors.push(definitionIssue(definition, field, 'Choose a configured value.', 'ATTRIBUTE_VALUE_INVALID'));
     }
   }
 
   if (complete) {
     for (const definition of ownDefinitions) {
       if (definition.required && !Object.hasOwn(map, definition.key)) {
-        errors.push(issue(`${path}.${definition.key}`, 'Required attribute is missing.', 'INCOMPLETE_PUBLICATION'));
+        errors.push(definitionIssue(definition, `${path}.${definition.key}`, 'Required attribute is missing.', 'INCOMPLETE_PUBLICATION'));
       }
     }
   }

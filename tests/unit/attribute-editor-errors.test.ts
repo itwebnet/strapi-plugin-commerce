@@ -57,8 +57,8 @@ test('ordinary validation preserves native field paths and reasons while duplica
     issue('sku', 'SKU belongs to another logical variant.', 'SKU_CONFLICT'),
   ]);
   assert.deepEqual(ordinary.map((error) => ({ path: error.path, reason: error.reason, message: error.message })), [
-    { path: ['attributes', 'size'], reason: 'ATTRIBUTE_VALUE_INVALID', message: 'Choose a configured value.' },
-    { path: ['attributes', 'material'], reason: 'INCOMPLETE_PUBLICATION', message: 'Required attribute is missing.' },
+    { path: ['attributes'], reason: 'ATTRIBUTE_VALUE_INVALID', message: 'A catalog characteristic conflicts with this change.' },
+    { path: ['attributes'], reason: 'INCOMPLETE_PUBLICATION', message: 'A catalog characteristic conflicts with this change.' },
     { path: ['sku'], reason: 'SKU_CONFLICT', message: 'SKU belongs to another logical variant.' },
   ]);
 });
@@ -72,7 +72,8 @@ test('missing actors and repeated hidden references produce one generic field er
     ],
   }]);
   assert.equal(error.message, 'A saved catalog record conflicts with this change.');
-  assert.deepEqual(error.path, ['attributes', 'secret']);
+  assert.deepEqual(error.path, ['attributes']);
+  assert.equal(JSON.stringify(error).includes('secret'), false);
   assert.equal(JSON.stringify(error).includes('Private saved value'), false);
   assert.equal(JSON.stringify(error).includes('synthetic-private-id'), false);
   const unreferenced = await projectConflictErrors(undefined, [
@@ -81,4 +82,37 @@ test('missing actors and repeated hidden references produce one generic field er
   ]);
   assert.equal(unreferenced.length, 2);
   assert.deepEqual(unreferenced.map((item) => item.message), ['Saved record private id.', 'Another saved record private id.']);
+});
+
+
+test('hidden definition keys collapse at the attributes root; readable definition feedback remains actionable', async () => {
+  const strapi = {
+    requestContext: { get: () => ({ state: { userAbility: {} } }) },
+    documents: () => ({ findOne: async (params: Record<string, unknown>) => ({
+      documentId: params.documentId, key: params.documentId === 'visible' ? 'size' : 'secret',
+      valueType: 'string', required: true, allowedValues: null,
+    }) }),
+    plugin: () => ({ service: () => ({ create: () => ({
+      can: (_action: string, row?: unknown, field?: string) =>
+        (row as { documentId: string }).documentId === 'visible' || field !== 'key',
+      sanitizeOutput: async (row: unknown) => row as Record<string, unknown>,
+    }) }) }),
+  };
+  const errors = await projectConflictErrors(strapi, [
+    { ...issue('attributes.secret', 'Required attribute is missing.', 'INCOMPLETE_PUBLICATION'), attributeDefinitionId: 'hidden' },
+    { ...issue('attributes.secret2', 'Required attribute is missing.', 'INCOMPLETE_PUBLICATION'), attributeDefinitionId: 'hidden2' },
+    { ...issue('attributes.size', 'Required attribute is missing.', 'INCOMPLETE_PUBLICATION'), attributeDefinitionId: 'visible' },
+  ]);
+  assert.equal(errors.length, 2);
+  assert.deepEqual(errors[0].path, ['attributes']);
+  assert.deepEqual(errors[1].path, ['attributes', 'size']);
+  assert.equal(JSON.stringify(errors).includes('secret'), false);
+  assert.equal(JSON.stringify(errors).includes('hidden'), false);
+  const cross = await projectConflictErrors(undefined, ['secret', 'secret2'].map((key) => ({
+    ...issue(`attributes.${key}`, 'Conflict.', 'ATTRIBUTE_DEFINITION_CONFLICT'),
+    references: [{ uid: 'plugin::commerce.product', documentId: 'protected-row', field: 'attributes' }],
+  })));
+  assert.equal(cross.length, 1);
+  assert.deepEqual(cross[0].path, ['attributes']);
+  assert.equal(JSON.stringify(cross).includes('secret'), false);
 });

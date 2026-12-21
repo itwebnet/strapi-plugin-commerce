@@ -51,6 +51,7 @@ test('scope orchestration resolves an existing product parent through the native
   assert.deepEqual(calls[0].params, { status: 'draft', page: 1, pageSize: 10 });
   assert.equal(calls.some((call) => call.url.includes('product-1?status=draft')), false);
   assert.ok(calls.some((call) => call.url.endsWith('cat-next?status=draft')));
+  assert.deepEqual(calls.at(-1)?.params, { 'filters[category][documentId][$eq]': 'cat-next', 'filters[level][$eq]': 'product', page: 1, pageSize: 100 });
 });
 
 test('new product scope uses isCreatingEntry and never requests the literal create relation', async () => {
@@ -152,4 +153,25 @@ test('scope gate discards stale asynchronous responses and hides old definitions
   const rejectedWriteRefresh = gate.begin('product:create:cat-b');
   assert.equal(gate.isCurrent(parentB, 'product:create:cat-b'), false);
   assert.equal(gate.isCurrent(rejectedWriteRefresh, 'product:create:cat-b'), true);
+});
+
+
+test('scope orchestration requests subsequent native CM pages with flat pagination parameters', async () => {
+  const pages: number[] = [];
+  const result = await resolveAttributeScope({
+    model: 'plugin::commerce.category', documentId: 'cat-a', isCreatingEntry: false,
+    get: async (url, options) => {
+      if (url.endsWith('cat-a?status=draft')) return { data: { data: { documentId: 'cat-a' } } };
+      const page = options?.params?.page;
+      assert.equal(typeof page, 'number');
+      assert.equal(options?.params?.pageSize, 100);
+      assert.equal(options?.params?.['pagination[page]'], undefined);
+      pages.push(page as number);
+      return { data: { results: [{ documentId: `def-${page}`, key: `key${page}`, category: { documentId: 'cat-a' },
+        level: 'category', valueType: 'string', required: false, allowedValues: null }], pagination: { page, pageCount: 2 } } };
+    },
+  });
+  assert.equal(result.complete, true);
+  assert.deepEqual(pages, [1, 2]);
+  assert.equal(result.definitions.length, 2);
 });

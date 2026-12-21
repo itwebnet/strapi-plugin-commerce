@@ -299,9 +299,18 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
       const definitionErrors = validateDefinitionSave(typed, definitions, affected);
       const duplicate = definitions.find((definition) => definition.documentId !== typed.documentId && definition.categoryId === typed.categoryId &&
         definition.level === typed.level && definition.key === typed.key);
-      errors.push(...definitionErrors.map((error) => error.reason === 'ATTRIBUTE_DEFINITION_CONFLICT' && error.path === 'key' && duplicate && !error.references
-        ? { ...error, references: [{ uid: UIDS.definition, documentId: duplicate.documentId!, field: 'key' }] }
-        : error));
+      const conflictField = !current || current.required !== candidate.required ? 'required'
+        : current.valueType !== candidate.valueType ? 'valueType'
+        : current.key !== candidate.key ? 'key'
+        : current.level !== candidate.level ? 'level'
+        : relationDocumentId(current.category) !== categoryId ? 'category' : 'allowedValues';
+      errors.push(...definitionErrors.map((error) => {
+        if (error.reason === 'ATTRIBUTE_DEFINITION_CONFLICT' && error.path === 'key' && duplicate && !error.references) {
+          return { ...error, references: [{ uid: UIDS.definition, documentId: duplicate.documentId!, field: 'key' }] };
+        }
+        // A conflict on another document belongs on the edited definition's field.
+        return error.references?.length ? { ...error, path: conflictField } : error;
+      }));
     }
   } else if (uid === UIDS.product) {
     const parent = await relationCandidate(strapi, uid, 'category', data, current, UIDS.category);
@@ -316,7 +325,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
         const descendants = (await sequential(['draft', 'published'] as const, (version) => logicalRows(strapi, UIDS.variant, version)))
           .flat().filter((variant) => variant.product?.documentId === documentId);
         for (const variant of descendants) {
-          errors.push(...referencedErrors(validateAttributeMap(variant.attributes, definitions, categoryId, 'variant', Boolean(variant.publishedAt)), UIDS.variant, variant));
+          errors.push(...referencedErrors(validateAttributeMap(variant.attributes, definitions, categoryId, 'variant', Boolean(variant.publishedAt)), UIDS.variant, variant).map((error) => ({ ...error, path: 'category' })));
         }
       }
       const publishedCategory = publish ? await strapi.documents(UIDS.category).findOne({ documentId: categoryId, status: 'published' }) : undefined;
