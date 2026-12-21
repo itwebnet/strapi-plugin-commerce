@@ -1,0 +1,148 @@
+openapi: 3.0.3
+info:
+  title: Strapi Commerce Public Collections
+  version: 1.0.0
+  description: >-
+    PLAN proposal: additive anonymous read-only API alongside Feature 001.
+    Only eligible published snapshots are returned regardless of caller privilege.
+    Existing category/product routes and Product DTOs are unchanged.
+    Both routes accept only single limit/offset parameters. Unknown keys including
+    status, populate, fields, filters, sort and locale return 400. Integer strings
+    must match ^(0|[1-9][0-9]*)$ and remain in the declared safe ranges;
+    empty, repeated, signed, fractional and exponent forms return 400.
+    Default REST prefix is /api; hosts changing it document their base URL.
+servers:
+  - url: /api/commerce/catalog
+security: []
+paths:
+  /collections:
+    get:
+      operationId: listCatalogCollections
+      summary: List published collections, including empty collections
+      description: >-
+        Collection publication and nonblank name are required. No product-count
+        requirement. Sanitize each collection with anonymous authority, then
+        order by the existing ascending stable documentId comparator and paginate.
+        No products, physical IDs, private membership data or counts in list items.
+      parameters:
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of public collections, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Collection'
+                  meta:
+                    $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page'
+              example:
+                data:
+                  - documentId: synthetic-collection-a
+                    name: Seasonal selection
+                meta: { limit: 25, offset: 0, hasMore: false }
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+  /collections/{documentId}:
+    get:
+      operationId: getCatalogCollection
+      summary: Retrieve a published collection with paginated eligible products
+      description: >-
+        The path identifies the collection by opaque native documentId, never by
+        name or physical ID. limit/offset page this collection's eligible products.
+        A product qualifies only if the existing Feature 001 published-chain,
+        attribute-definition and commercial eligibility rules pass and its private
+        published membership snapshot contains this collection's logical ID.
+        Never use the product draft or collection inverse relation as fallback.
+        Collection first publication or unpublish/republish restores this logical
+        membership without republishing products, even with pending draft edits.
+        Filter eligibility and membership, deduplicate by Product documentId and
+        order by the existing ascending documentId comparator before pagination
+        and hasMore. Product and Variant DTOs are exactly Feature 001, including
+        exact price strings and zero-stock visibility. Empty collections return
+        200 with products [] and hasMore false. Unknown, unpublished, deleted or
+        otherwise unavailable collections share the same generic 404. One shared
+        catalog lock covers the entire result; separate requests are not a snapshot.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          description: Opaque stable Collection documentId
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Collection metadata and one eligible product page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [documentId, name, products]
+                    properties:
+                      documentId:
+                        type: string
+                        minLength: 1
+                      name:
+                        type: string
+                        minLength: 1
+                      products:
+                        type: array
+                        items:
+                          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Product'
+                  meta:
+                    $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page'
+              example:
+                data:
+                  documentId: synthetic-empty-collection
+                  name: Seasonal selection
+                  products: []
+                meta: { limit: 25, offset: 0, hasMore: false }
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '404':
+          description: Generic unavailable collection, with no draft-existence disclosure
+          content:
+            application/json:
+              schema:
+                $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error'
+              example:
+                data: null
+                error:
+                  status: 404
+                  name: NotFoundError
+                  message: Catalog item not found
+                  details: {}
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+components:
+  schemas:
+    Collection:
+      type: object
+      additionalProperties: false
+      required: [documentId, name]
+      properties:
+        documentId:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+          description: Nonblank published display name; duplicate names are allowed
