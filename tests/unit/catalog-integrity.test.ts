@@ -69,7 +69,7 @@ test('catalog failures use the native Strapi ValidationError constructor and ret
   assert.deepEqual(error.details, { errors: [{ path: 'sku', message: 'Taken.', reason: 'SKU_CONFLICT' }] });
 });
 
-test('the registered Document Service boundary guards native bulk publication once and validates every selected document', async () => {
+test('the registered Document Service boundary guards every per-document native bulk publication call', async () => {
   let middleware: ((context: any, next: () => Promise<any>) => Promise<any>) | undefined;
   const validatedDrafts: string[] = [];
   const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined,
@@ -92,10 +92,61 @@ test('the registered Document Service boundary guards native bulk publication on
   registerCatalogMutationBoundary(strapi);
   assert.ok(middleware);
   let nextCalls = 0;
-  await middleware!({ uid: UIDS.category, action: 'publishMany', params: { documentIds: ['cat-a', 'cat-b'] } }, async () => {
-    nextCalls += 1;
-    return undefined;
-  });
-  assert.equal(nextCalls, 1);
+  for (const documentId of ['cat-a', 'cat-b']) {
+    await middleware!({ uid: UIDS.category, action: 'publish', params: { documentId } }, async () => {
+      nextCalls += 1;
+      return { documentId };
+    });
+  }
+  assert.equal(nextCalls, 2);
   assert.deepEqual([...new Set(validatedDrafts)], ['cat-a', 'cat-b']);
+});
+
+test('conflicting physical and logical aliases on the same relation object are rejected', () => {
+  const physical = new Map([['8', 'a'], ['9', 'b']]);
+  assert.ok(validateRelationCandidate('a', { set: [{ documentId: 'a', id: 9 }] }, physical, 'category', true).errors.length);
+  assert.equal(validateRelationCandidate('a', { set: [{ documentId: 'a', id: 8 }] }, physical, 'category', true).target, 'a');
+});
+
+test('native product publication accepts a complete stored draft variant without publishing it', async () => {
+  const category = { id: 1, documentId: 'cat', name: 'Category', attributes: {}, publishedAt: null };
+  const pubCategory = { ...category, id: 2, publishedAt: 'now' };
+  const product = { id: 3, documentId: 'prod', name: 'Product', attributes: {}, category, publishedAt: null };
+  const pubProduct = { ...product, id: 4, category: pubCategory, publishedAt: 'now' };
+  const variant = { id: 5, documentId: 'var', sku: 'SYN-1', priceAmount: '49.90', currency: 'USD', stock: 0,
+    attributes: {}, product, publishedAt: null };
+  let published = false;
+  let middleware: any;
+  let activeReads = 0;
+  const query = async (uid: string, params: any) => {
+    assert.equal(activeReads++, 0, 'plugin queries must be sequential on the same transaction');
+    try {
+      await Promise.resolve();
+      const allowed: Record<string, string[]> = { [UIDS.category]: ['products'], [UIDS.product]: ['category', 'variants'],
+        [UIDS.variant]: ['product'], [UIDS.definition]: ['category'] };
+      for (const field of Object.keys(params.populate ?? {})) assert.ok(allowed[uid].includes(field), `invalid populate field ${uid}.${field}`);
+      assert.equal(params.page, undefined);
+      assert.equal(params.pageSize, undefined);
+      if (uid === UIDS.category) return params.status === 'published' ? [pubCategory] : [category];
+      if (uid === UIDS.product) return params.status === 'published' ? (published ? [pubProduct] : []) : [product];
+      if (uid === UIDS.variant) return params.status === 'published' ? [] : [variant];
+      return [];
+    } finally { activeReads--; }
+  };
+  const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined };
+  const strapi: any = {
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
+    documents: Object.assign((uid: string) => ({
+      findMany: (params: any) => query(uid, params),
+      findOne: async (params: any) => (await query(uid, params)).find((row: any) => row.documentId === params.documentId) ?? null,
+    }), { use: (fn: any) => { middleware = fn; } }),
+    contentTypes: {},
+  };
+  registerCatalogMutationBoundary(strapi);
+  await middleware({ uid: UIDS.product, action: 'publish', params: { documentId: 'prod' } }, async () => {
+    published = true;
+    return { documentId: 'prod', entries: [pubProduct] };
+  });
+  assert.equal(published, true);
+  assert.deepEqual(await strapi.documents(UIDS.variant).findMany({ status: 'published' }), []);
 });

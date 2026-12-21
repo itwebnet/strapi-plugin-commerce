@@ -50,12 +50,7 @@ function definitionsFor(rows: any[]): AttributeDefinition[] {
 }
 
 async function findAll(strapi: any, uid: string, params: Record<string, unknown> = {}): Promise<any[]> {
-  const rows: any[] = [];
-  for (let pageNumber = 1; ; pageNumber += 1) {
-    const page = await strapi.documents(uid).findMany({ ...params, page: pageNumber, pageSize: 100 });
-    rows.push(...page);
-    if (page.length < 100) return rows;
-  }
+  return strapi.documents(uid).findMany(params);
 }
 
 export async function readPublicCatalog(strapi: any, kind: 'categories' | 'products' | 'product', args: { documentId?: string; limit?: number; offset?: number }): Promise<any> {

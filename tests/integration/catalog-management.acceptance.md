@@ -55,8 +55,11 @@ Bulk action bodies use the native `documentIds` array and, where required, the
 native locale field, for example `{"documentIds":["<doc-a>","<doc-b>"]}`. Clone
 uses the native source ID after `/clone/`; Content Manager auto-clone uses
 `/auto-clone/:sourceId`. The `publish` endpoint supports saving and publishing in a
-single Content Manager request. Direct `POST` with `status: "published"` is a
-different operation and must fail closed.
+single Content Manager request. Ordinary native create/save forces draft even if the body contains
+`status: "published"`. Direct **Document Service** create with published status
+must fail closed; the initialized-host PostgreSQL harness exercises that path.
+For a missing published version, the native detail endpoint may return HTTP 200
+with empty `data` rather than HTTP 404.
 
 ## Executable HTTP/RBAC checks
 
@@ -92,8 +95,9 @@ synthetic variant, native `ValidationError` field/reason payloads, and unchanged
 variant fields after rejected price/stock edits. It exercises duplicate-SKU
 native clone rejection, mixed valid/incomplete native bulk publication rollback,
 and bulk delete rejection when the selection removes every complete stored
-variant from a retained published product. It checks status-bearing save remains
-draft-only, authorized save-and-publish, discard, unpublish and republish. It
+variant from a retained published product. It checks ordinary status-bearing create/save remains draft-only, authorized
+save-and-publish, concurrent HTTP read/write snapshot coherence, exact decimal
+round trip, zero-stock availability, discard, unpublish and republish. It
 also verifies that read-only admins and end-users cannot create/update/delete/
 publish/unpublish or change definitions. The full admin must be able to read the
 same Content Manager records.

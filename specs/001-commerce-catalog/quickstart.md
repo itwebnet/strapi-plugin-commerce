@@ -16,8 +16,10 @@ SHA in the guard before Owner validation.
 - Target Node.js 22, Strapi/create-strapi-app 5.67.0, SDK 6.1.1, TypeScript 5.9.3,
   PostgreSQL 17 and the implementation's committed lockfile. Record exact patch
   versions, OS, source SHA and local package identity with validation results.
-- Owner provisions a disposable local PostgreSQL database and synthetic admin
-  accounts. No production database, real customers, private materials or deployment.
+- Owner provisions a disposable loopback PostgreSQL database named
+  `commerce_validation_*` and synthetic admin accounts. Use explicit database
+  host/name fields rather than a connection URL; the initialized-host acceptance
+  harness checks this identity before loading Strapi. No production database, real customers, private materials or deployment.
   No container is required. Native Strapi setup/configuration is permitted; creating
   category-specific application code is not part of this scenario.
 - Keep credentials out of argv, logs, Git and chat. On Kali, local secret material

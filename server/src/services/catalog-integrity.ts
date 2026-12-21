@@ -24,7 +24,10 @@ export function resolveLogicalTarget(target: RelationValue, physicalToDocument: 
   if (typeof target === 'string') return physicalToDocument.get(target) ?? target;
   if (typeof target === 'number') return physicalToDocument.get(String(target));
   if (!target || typeof target !== 'object') return undefined;
-  if (target.documentId) return target.documentId;
+  if (target.documentId) {
+    if (target.id !== undefined && physicalToDocument.get(String(target.id)) !== target.documentId) return undefined;
+    return target.documentId;
+  }
   if (target.id !== undefined) return physicalToDocument.get(String(target.id));
   return undefined;
 }
@@ -37,7 +40,7 @@ export function validateRelationCandidate(
   required: boolean,
 ): { target?: string; errors: CatalogErrorItem[] } {
   const errors: CatalogErrorItem[] = [];
-  if (command === undefined) return { target: currentDocumentId, errors };
+  if (command === undefined) return { target: currentDocumentId, errors: required && !currentDocumentId ? [issue(field, 'A logical parent is required.', 'RELATIONSHIP_CONFLICT')] : errors };
   const object = command && typeof command === 'object' && !Array.isArray(command) ? command as any : undefined;
   const hasCommands = Boolean(object && ('connect' in object || 'disconnect' in object || 'set' in object));
   if (hasCommands && object.set !== undefined && (object.connect !== undefined || object.disconnect !== undefined)) {

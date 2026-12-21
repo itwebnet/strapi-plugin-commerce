@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { assertApprovedSource } from './helpers/owner-host';
+import { assertApprovedSource, assertLocalOrigin } from './helpers/owner-host';
 
 export async function runPublicCatalogAcceptance(baseUrl: string): Promise<void> {
-  const root = baseUrl.replace(/\/$/, '');
+  const root = assertLocalOrigin(baseUrl);
   for (const path of ['/api/commerce/catalog/categories', '/api/commerce/catalog/products']) {
     const response = await fetch(`${root}${path}?limit=2&offset=0`);
     assert.equal(response.status, 200);

@@ -45,9 +45,11 @@ Run the PostgreSQL savepoint/lock harness after setting the disposable host
 directory; it starts no HTTP server and prints no connection values:
 
 ```bash
+# Stop the disposable HTTP host before running the standalone Strapi process.
 export COMMERCE_HOST_DIR='/absolute/path/to/disposable/strapi-host'
+export COMMERCE_DATABASE_NAME='commerce_validation_example'
 node tests/integration/dist/tests/integration/postgres/catalog-transaction.acceptance.js
-unset COMMERCE_HOST_DIR
+unset COMMERCE_HOST_DIR COMMERCE_DATABASE_NAME
 ```
 
 These commands exercise real HTTP, native Content Manager and database runtime,

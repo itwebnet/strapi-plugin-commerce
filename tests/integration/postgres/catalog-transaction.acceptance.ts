@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { UIDS } from '../../../server/src/uids';
 import { CATALOG_LOCK, withCatalogTransaction } from '../../../server/src/services/catalog-transaction';
 import { withOwnerStrapi } from '../helpers/owner-host';
 
@@ -22,7 +24,8 @@ export async function runCatalogTransactionAcceptance(strapi: any): Promise<void
   let signalLocked!: (pid: number) => void;
   const outerLocked = new Promise<number>((resolve) => { signalLocked = resolve; });
   let waiterPid: number | undefined;
-  const outer = withCatalogTransaction(strapi, 'exclusive', async (trx: any) => {
+  const outer = strapi.db.transaction(async ({ trx }: any) => {
+    await withCatalogTransaction(strapi, 'exclusive', async () => {});
     const [{ pid }] = (await trx.raw('SELECT pg_backend_pid() AS pid')).rows;
     signalLocked(Number(pid));
     await new Promise<void>((resolve) => { finishOuter = resolve; });
@@ -51,6 +54,52 @@ export async function runCatalogTransactionAcceptance(strapi: any): Promise<void
   await Promise.all([outer, waiter]);
   assert.ok(waiterPid, 'waiting reader should acquire after the outer transaction releases its lock');
   assert.notEqual(waiterPid, outerPid, 'the conflicting lock proof must use distinct PostgreSQL backends');
+
+  const suffix = randomUUID().replaceAll('-', '');
+  const categories = strapi.documents(UIDS.category);
+  const products = strapi.documents(UIDS.product);
+  const variants = strapi.documents(UIDS.variant);
+  const definitions = strapi.documents(UIDS.definition);
+  const hasReason = (error: any, reason: string): boolean =>
+    error?.name === 'ValidationError' && error?.details?.errors?.some((item: any) => item.reason === reason);
+  const forbiddenName = `SYN-DIRECT-${suffix}`;
+  await assert.rejects(categories.create({ status: 'published', data: { name: forbiddenName } }),
+    (error: any) => hasReason(error, 'EXPLICIT_PUBLICATION_REQUIRED'));
+  assert.equal((await categories.findMany({ filters: { name: forbiddenName } })).length, 0);
+
+  const categoryId = process.env.COMMERCE_CATEGORY_DOCUMENT_ID;
+  const productId = process.env.COMMERCE_PRODUCT_DOCUMENT_ID;
+  assert.ok(categoryId && productId, 'Set synthetic category and product IDs for real mutation races.');
+  const race = async (left: Promise<any>, right: Promise<any>, reason: string) => {
+    const settled = await Promise.allSettled([left, right]);
+    const accepted = settled.filter((item): item is PromiseFulfilledResult<any> => item.status === 'fulfilled');
+    const rejected = settled.filter((item): item is PromiseRejectedResult => item.status === 'rejected');
+    assert.equal(accepted.length, 1, 'exactly one concurrent operation must commit');
+    assert.equal(rejected.length, 1);
+    assert.ok(hasReason(rejected[0].reason, reason), `losing operation must reject with ${reason}`);
+    return accepted[0].value;
+  };
+  const sku = `SYN-RACE-${suffix}`;
+  const variant = await race(
+    variants.create({ data: { sku, product: { set: [{ documentId: productId }] } } }),
+    variants.create({ data: { sku, product: { set: [{ documentId: productId }] } } }), 'SKU_CONFLICT');
+  assert.equal((await variants.findMany({ filters: { sku } })).length, 1);
+  await variants.delete({ documentId: variant.documentId });
+  const key = `race_${suffix}`;
+  const definitionData = { category: { set: [{ documentId: categoryId }] }, key, level: 'variant', valueType: 'string', required: false };
+  const definition = await race(definitions.create({ data: definitionData }), definitions.create({ data: definitionData }), 'ATTRIBUTE_DEFINITION_CONFLICT');
+  assert.equal((await definitions.findMany({ filters: { key } })).length, 1);
+  await definitions.delete({ documentId: definition.documentId });
+  const temporary = await categories.create({ data: { name: `SYN-RELATION-${suffix}` } });
+  const childName = `SYN-CHILD-${suffix}`;
+  await race(
+    products.create({ data: { name: childName, category: { set: [{ documentId: temporary.documentId }] } } }),
+    categories.delete({ documentId: temporary.documentId }), 'RELATIONSHIP_CONFLICT');
+  const children = await products.findMany({ filters: { name: childName } });
+  const retained = await categories.findOne({ documentId: temporary.documentId });
+  assert.equal(Boolean(retained), children.length === 1);
+  if (children.length) await products.delete({ documentId: children[0].documentId });
+  if (retained) await categories.delete({ documentId: temporary.documentId });
 }
 
 if (require.main === module) {

@@ -54,7 +54,8 @@ test('public reads use root published queries and actual physical parent links, 
     documents: (uid: string) => ({ findMany: async (params: any) => {
       queries.push(uid);
       if (uid !== UIDS.definition) assert.equal(params.status, 'published');
-      assert.equal(params.pageSize, 100);
+      assert.equal(params.pageSize, undefined);
+      assert.equal(params.limit, undefined);
       return rows[uid];
     } }),
     contentTypes: Object.fromEntries(Object.values(UIDS).map((uid) => [uid, uid])),
@@ -70,21 +71,23 @@ test('public reads use root published queries and actual physical parent links, 
 test('public eligibility scans beyond the Document Service default page without an arbitrary catalog cap', async () => {
   const categories = Array.from({ length: 205 }, (_, i) => ({ documentId: `cat-${String(i).padStart(3, '0')}`,
     id: i + 1, name: `Category ${i}`, attributes: {}, publishedAt: 'now' }));
-  const starts: number[] = [];
+  let categoryReads = 0;
   const strapi: any = {
     db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx: {
       raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined,
     } }), savepoint: async (cb: any) => cb() },
     documents: (uid: string) => ({ findMany: async (params: any) => {
-      if (uid === UIDS.category) starts.push(params.page);
+      if (uid === UIDS.category) categoryReads += 1;
+      assert.equal(params.page, undefined);
+      assert.equal(params.limit, undefined);
       const source = uid === UIDS.category ? categories : [];
-      return source.slice((params.page - 1) * params.pageSize, params.page * params.pageSize);
+      return source;
     } }),
     contentTypes: { [UIDS.category]: UIDS.category },
     contentAPI: { sanitize: { output: async (row: any) => row } },
   };
   const page = await readPublicCatalog(strapi, 'categories', { limit: 1, offset: 204 });
-  assert.deepEqual(starts, [1, 2, 3]);
+  assert.equal(categoryReads, 1);
   assert.equal(page.data[0].documentId, 'cat-204');
   assert.equal(page.meta.hasMore, false);
 });

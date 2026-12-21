@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { assertApprovedSource } from './helpers/owner-host';
+import { assertApprovedSource, assertLocalOrigin } from './helpers/owner-host';
 
 const uid = {
   category: 'plugin::commerce.category',
@@ -45,7 +45,7 @@ export async function runCatalogManagementHttpAcceptance(baseUrl: string): Promi
   assert.ok(publishValidCategory && publishInvalidCategory, 'Set one valid and one incomplete synthetic draft category for bulk publish rollback.');
   assert.ok(deleteVariantA && deleteVariantB, 'Set the two complete variants that are the only complete stored variants of one published product.');
 
-  const root = baseUrl.replace(/\/$/, '');
+  const root = assertLocalOrigin(baseUrl);
   const categories = await request(root, '/api/commerce/catalog/categories');
   assert.equal(categories.response.status, 200);
   assert.ok(Array.isArray(categories.json.data));
@@ -96,7 +96,8 @@ export async function runCatalogManagementHttpAcceptance(baseUrl: string): Promi
     const draft = await request(root, `/content-manager/collection-types/${uid.category}/${encodeURIComponent(id)}?status=draft`, adminToken);
     const published = await request(root, `/content-manager/collection-types/${uid.category}/${encodeURIComponent(id)}?status=published`, adminToken);
     assert.equal(draft.response.status, 200, `draft ${id} must remain after bulk rollback`);
-    assert.notEqual(published.response.status, 200, `category ${id} was partially published`);
+    assert.ok(published.response.status === 404 ||
+      (published.response.status === 200 && !payloadData(published.json)?.documentId), `category ${id} was partially published`);
   }
 
   const deleteAPath = `/content-manager/collection-types/${uid.variant}/${encodeURIComponent(deleteVariantA)}?status=draft`;
@@ -114,22 +115,70 @@ export async function runCatalogManagementHttpAcceptance(baseUrl: string): Promi
     assert.equal(afterDelete.sku, beforeDelete.sku);
   }
 
-  const directPublishedCreate = await request(root, `/content-manager/collection-types/${uid.variant}`, adminToken, 'POST', {
-    product: { connect: [{ documentId: productId }] }, sku: `SYN-REJECT-${Date.now()}`, status: 'published',
+  // Ordinary native Content Manager create forces draft irrespective of a
+  // supplied status field. Direct Document Service published-status create
+  // is tested separately by the initialized-host harness.
+  const ordinaryCreate = await request(root, `/content-manager/collection-types/${uid.variant}`, adminToken, 'POST', {
+    product: { connect: [{ documentId: productId }] }, sku: `SYN-STATUS-${Date.now()}`, status: 'published',
   });
-  assert.equal(directPublishedCreate.response.status, 400);
-  const directError = directPublishedCreate.json?.error;
-  assert.equal(directError?.name, 'ValidationError');
-  assert.ok(directError?.details?.errors?.some((error: any) => error.reason === 'EXPLICIT_PUBLICATION_REQUIRED'));
+  assert.equal(ordinaryCreate.response.status, 201);
+  const createdId = payloadData(ordinaryCreate.json).documentId;
+  assert.ok(createdId);
+  const createdPath = `/content-manager/collection-types/${uid.variant}/${encodeURIComponent(createdId)}`;
+  assert.equal((await request(root, `${createdPath}?status=draft`, adminToken)).response.status, 200);
+  const createdPublished = await request(root, `${createdPath}?status=published`, adminToken);
+  assert.ok(createdPublished.response.status === 404 ||
+    (createdPublished.response.status === 200 && !payloadData(createdPublished.json)?.documentId));
+  assert.equal((await request(root, createdPath, adminToken, 'DELETE')).response.status, 200);
+
+  const changedStock = before.stock === 0 ? 1 : 0;
+  const publishedVariantPath = `/content-manager/collection-types/${uid.variant}/${encodeURIComponent(variantId)}?status=published`;
+  const publishedBefore = await request(root, publishedVariantPath, adminToken);
+  assert.equal(publishedBefore.response.status, 200);
+  assert.equal(payloadData(publishedBefore.json).documentId, variantId);
+  const publishedStock = payloadData(publishedBefore.json).stock;
   const statusUpdate = await request(root, `/content-manager/collection-types/${uid.variant}/${encodeURIComponent(variantId)}`,
-    adminToken, 'PUT', { status: 'published' });
+    adminToken, 'PUT', { status: 'published', stock: changedStock });
   assert.equal(statusUpdate.response.status, 200);
   const statusAfterUpdate = payloadData((await request(root, variantPath, adminToken)).json);
-  assert.equal(statusAfterUpdate.documentId, variantId, 'status-bearing save must leave the document in draft until explicit Publish');
+  assert.equal(statusAfterUpdate.stock, changedStock);
+  assert.equal(payloadData((await request(root, publishedVariantPath, adminToken)).json).stock, publishedStock,
+    'ordinary status-bearing save must not alter the published snapshot');
 
   const saveAndPublish = await request(root, `/content-manager/collection-types/${uid.variant}/${encodeURIComponent(variantId)}/actions/publish`,
     adminToken, 'POST', { stock: before.stock });
   assert.equal(saveAndPublish.response.status, 200, 'authorized native save-and-publish must remain supported');
+  // Exercise an actual concurrent HTTP read/write boundary and exact decimal
+  // round trip. Every read must observe either complete committed snapshot.
+  const publicPath = `/api/commerce/catalog/products/${encodeURIComponent(productId)}`;
+  const variantFrom = (body: any) => body?.data?.variants?.find((item: any) => item.documentId === variantId);
+  const oldPublic = await request(root, publicPath);
+  assert.equal(oldPublic.response.status, 200);
+  const oldVariant = variantFrom(oldPublic.json);
+  assert.ok(oldVariant, 'selected synthetic variant must be published under the configured product');
+  const largePrice = '9007199254740993.01';
+  const nativePublishPath = `/content-manager/collection-types/${uid.variant}/${encodeURIComponent(variantId)}/actions/publish`;
+  const [write, ...reads] = await Promise.all([
+    request(root, nativePublishPath, adminToken, 'POST', { priceAmount: largePrice, stock: 0 }),
+    ...Array.from({ length: 5 }, () => request(root, publicPath)),
+  ]);
+  assert.equal(write.response.status, 200);
+  for (const read of reads) {
+    assert.equal(read.response.status, 200);
+    const value = variantFrom(read.json);
+    assert.ok(value);
+    const old = value.price.amount === oldVariant.price.amount && value.stock === oldVariant.stock;
+    const updated = value.price.amount === largePrice && value.stock === 0;
+    assert.ok(old || updated, 'public response mixed two committed snapshots');
+  }
+  const exact = variantFrom((await request(root, publicPath)).json);
+  assert.equal(exact.price.amount, largePrice);
+  assert.equal(exact.stock, 0);
+  assert.equal(exact.availability, 'unavailable');
+  assert.equal((await request(root, nativePublishPath, adminToken, 'POST', {
+    priceAmount: before.priceAmount, stock: before.stock,
+  })).response.status, 200);
+
   const discard = await request(root, `/content-manager/collection-types/${uid.variant}/${encodeURIComponent(variantId)}/actions/discard`,
     adminToken, 'POST', {});
   assert.equal(discard.response.status, 200, 'native discard must remain available for published documents');
@@ -186,7 +235,8 @@ export async function runCatalogManagementHttpAcceptance(baseUrl: string): Promi
     }
   }
   const finalVariant = payloadData((await request(root, variantPath, adminToken)).json);
-  for (const key of ['sku', 'attributes', 'priceAmount', 'currency', 'stock', 'product']) assert.deepEqual(finalVariant[key], before[key], `${key} changed after rejected or permission-denied operations`);
+  for (const key of ['sku', 'attributes', 'priceAmount', 'currency', 'stock']) assert.deepEqual(finalVariant[key], before[key], `${key} changed after rejected or permission-denied operations`);
+  assert.equal(variantFrom((await request(root, publicPath)).json)?.documentId, variantId, 'native parent transitions must retain the selected product/variant association');
 }
 
 if (require.main === module) {

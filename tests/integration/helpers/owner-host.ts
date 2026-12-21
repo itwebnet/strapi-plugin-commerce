@@ -31,6 +31,15 @@ export function assertApprovedSource(): { repo: string; sha: string } {
   return { repo, sha: approved };
 }
 
+export function assertLocalOrigin(value: string): string {
+  const url = new URL(value);
+  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+    url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('Owner acceptance requires an explicit disposable loopback HTTP origin.');
+  }
+  return url.origin;
+}
+
 export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>): Promise<T> {
   const { repo } = assertApprovedSource();
   if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error(`Expected Node.js 22; received ${process.versions.node}.`);
@@ -38,7 +47,6 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
   if (!hostDir) throw new Error('Set COMMERCE_HOST_DIR to the disposable initialized Strapi host.');
   const resolvedHost = path.resolve(hostDir);
   const hostRequire = createRequire(path.join(resolvedHost, 'package.json'));
-  const framework = hostRequire('@strapi/strapi');
   const frameworkVersion = hostRequire('@strapi/strapi/package.json').version;
   const installedPlugin = hostRequire('strapi-plugin-commerce/package.json');
   const sourcePackage = createRequire(path.join(repo, 'package.json'))('./package.json');
@@ -46,10 +54,33 @@ export async function withOwnerStrapi<T>(callback: (strapi: any) => Promise<T>):
   if (installedPlugin.name !== sourcePackage.name || installedPlugin.version !== sourcePackage.version) {
     throw new Error('Installed plugin package identity does not match the guarded source package.');
   }
-  const strapi = await framework.createStrapi({ appDir: resolvedHost }).load();
+  const installedRoot = path.dirname(hostRequire.resolve('strapi-plugin-commerce/package.json'));
+  // Bind the executable installed entry files to the guarded tarball, not
+  // merely a version string shared by multiple feature commits.
+  for (const entry of ['package.json', 'dist/server/index.js', 'dist/server/index.mjs', 'dist/admin/index.js', 'dist/admin/index.mjs']) {
+    const packed = execFileSync('tar', ['-xOf', path.resolve(process.env.COMMERCE_ARTIFACT_PATH!), `package/${entry}`], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    if (!packed.equals(readFileSync(path.join(installedRoot, entry)))) throw new Error(`Installed package differs from the guarded artifact: ${entry}`);
+  }
+  const database = process.env.COMMERCE_DATABASE_NAME;
+  if (!database || !/^commerce_validation_[a-z0-9_]+$/.test(database)) {
+    throw new Error('Set COMMERCE_DATABASE_NAME to the explicitly disposable commerce_validation_* database.');
+  }
+  process.chdir(resolvedHost);
+  process.env.ENV_PATH = path.join(resolvedHost, '.env');
+  process.env.NODE_ENV = 'development';
+  // Strapi calls dotenv.config at module import time.
+  const framework = hostRequire('@strapi/strapi');
+  const compiled = await framework.compileStrapi({ appDir: resolvedHost });
+  const strapi = framework.createStrapi(compiled);
+  const config = strapi.config.get('database.connection');
+  if (config?.client !== 'postgres' || config?.connection?.database !== database ||
+    config?.connection?.connectionString || !['127.0.0.1', 'localhost', '::1'].includes(config?.connection?.host)) {
+    throw new Error('Host/database identity guard failed before Strapi load. Use a disposable loopback PostgreSQL database and explicit database fields.');
+  }
   try {
-    const client = strapi.config.get('database.connection.client');
-    if (client !== 'postgres') throw new Error(`Expected PostgreSQL host; received ${String(client)}.`);
+    await strapi.load();
     return await callback(strapi);
   } finally {
     await strapi.destroy();
