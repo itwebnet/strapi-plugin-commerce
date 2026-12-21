@@ -16,7 +16,7 @@ The same attribute name maps directly to the approved public ordered list. No ex
 
 The association is part of the owning category/product/variant document. Saving association edits changes that document's draft. Public reads resolve only the published snapshot selected by existing catalog eligibility rules. Publication makes the corresponding media association change public; discard/unpublish follow existing Strapi and plugin lifecycle behavior. There is no independent media publication state.
 
-An empty optional association is valid and needs no backfill. On opt-in public projection it is represented by `media: []`. An absent/deleted/unreadable Upload record is omitted from the projected list. A physical Media Library deletion can immediately remove the Upload record and its relations across draft and published sides, so it is not equivalent to clearing an association in a catalog draft.
+An empty optional association is valid and needs no backfill. On public projection it is represented by `media: []`. An absent/deleted/unreadable or private Upload record is omitted from the projected list. A physical Media Library deletion can immediately remove the Upload record and its relations across draft and published sides, so it is not equivalent to clearing an association in a catalog draft.
 
 ## File typing and metadata
 
@@ -35,7 +35,7 @@ MediaItem
   height: integer | null
 ```
 
-Provider-specific fields and file IDs are not exposed by this proposal. Image/video dimensions can be unavailable and are nullable. The `url` is the Upload plugin's output URL and may be signed according to configured private provider behavior.
+Provider-specific fields and file IDs are not exposed by this proposal. Image/video dimensions can be unavailable and are nullable. The `url` is a publicly accessible Upload asset URL. Private or unclassifiable assets are omitted; no private signed URL is generated or returned.
 
 ## Invariants
 

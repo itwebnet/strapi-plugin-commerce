@@ -1,18 +1,16 @@
 # Public Catalog Media Contract (Proposal)
 
-This contract is an architecture proposal for review. The approved specification requires media and compatibility, but does not settle whether exposure is opt-in or define exact metadata names. Architect and Owner approval is required before TASKS.
+This contract is an architecture proposal for review. Owner approved always-present media and accepted the strict consumer schema update. Exact metadata fields remain subject to PLAN approval before TASKS.
 
-## Opt-in and compatibility
+## Response compatibility
 
-Proposed query parameter: `include=media` on existing category list, product list/detail, and collection detail routes. The parameter adds media to relevant category, product, and variant objects in those responses. Collection detail's nested products use the same projection. Existing collection list remains unchanged.
+Always return `media` on category, product and variant objects in existing category list, product list/detail and collection detail routes. Collection detail's nested products use the same projection. Collection list remains unchanged. No new query parameter is introduced.
 
-If `include` is absent, existing response bodies and schemas remain unchanged. If present, its value must be exactly `media`; repeated or unsupported values are rejected using the API's existing validation/error convention. Existing pagination, filters, identity, and eligibility remain unchanged.
-
-This explicit opt-in is intended to honor existing OpenAPI `additionalProperties: false` consumers. Architect/Owner may choose a different compatibility policy; do not silently implement one.
+Preserve existing fields, pagination, filters, identity and eligibility. Update canonical OpenAPI schemas and examples to require the additive `media` field. Strict consumers of the previous `additionalProperties: false` schemas must update those schemas; this compatibility tradeoff is explicitly accepted by Owner.
 
 ## Included response
 
-Every relevant category, product, and variant object has a `media` array when requested. Empty or fully filtered lists are `[]`, never `null`. Preserve the native association order exactly; do not sort by file name, ID, or timestamp.
+Every relevant category, product, and variant object has a `media` array in every response. Empty or fully filtered lists are `[]`, never `null`. Preserve the native association order exactly; do not sort by file name, ID, or timestamp.
 
 ```json
 {
@@ -44,7 +42,7 @@ Every relevant category, product, and variant object has a `media` array when re
 | Field | Type | Meaning |
 |---|---|---|
 | `type` | `image` or `video` | Normalized from authoritative Upload MIME. |
-| `url` | string | Upload plugin output URL; can be provider-signed. |
+| `url` | string | Publicly accessible Upload asset URL; never a signed private URL. |
 | `mime` | string | Upload MIME type. |
 | `alternativeText` | string or null | Accessible description maintained in Media Library. |
 | `caption` | string or null | Optional asset caption. |
@@ -55,21 +53,20 @@ Do not expose Upload row IDs, provider, provider metadata, folder IDs, hashes, s
 
 ## Unavailable media and publication
 
-Resolve from the published catalog snapshot only. A missing relation, deleted file row, or file that cannot be projected is skipped; remaining items retain relative order, and the owning eligible catalog object remains present. If none remain, return `media: []`.
+Resolve from the published catalog snapshot only. A missing relation, deleted file row, private asset, asset whose public access cannot be established, or file that cannot be projected is skipped; remaining items retain relative order, and the owning eligible catalog object remains present. If none remain, return `media: []`.
 
-This is not a live storage health check. A provider outage, revoked URL, or object deleted after response generation may make a returned URL fail; the plugin does not make per-request provider probes. Deleting a Media Library file can remove its relations from draft and published content immediately, irrespective of entry D&P state.
+Use supported provider access semantics and available authoritative metadata to determine public accessibility; URL presence alone is insufficient. Never sign private files for public catalog reads. This is not a live storage health check. A provider outage, revoked URL, or object deleted after response generation may make a returned URL fail; the plugin does not make per-request provider probes. Deleting a Media Library file can remove its relations from draft and published content immediately, irrespective of entry D&P state.
 
 ## Authorization and errors
 
-Existing Content Manager permissions control catalog edits and publication. Existing Upload plugin permissions control Media Library actions. Public reads remain subject to current catalog eligibility and sanitization. No new permission grants are introduced. Invalid include values use the existing public API query validation response; details must follow the actual controller error envelope when implemented.
+Existing Content Manager permissions control catalog edits and publication. Existing Upload plugin permissions control Media Library actions. Public reads remain subject to current catalog eligibility and sanitization. No new permission grants are introduced. Existing query validation and error behavior remain unchanged.
 
 ## Compatibility matrix
 
 | Request | Proposed behavior |
 |---|---|
-| Existing request without `include` | Exact established response shape, no added fields. |
-| `include=media` | Established fields plus `media` on applicable catalog objects. |
+| Existing catalog request | Established fields plus required `media` on applicable catalog objects. |
 | Published owner with no associated files | `media: []` |
 | Draft association not in published snapshot | Not returned |
-| One missing/unreadable file among valid files | Missing file omitted; valid order retained |
+| One missing/unreadable/private file among valid files | Missing file omitted; valid order retained |
 | Media-only update | No collection membership or commercial value changes |

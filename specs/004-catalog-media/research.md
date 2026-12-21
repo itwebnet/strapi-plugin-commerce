@@ -26,13 +26,13 @@ This is source-level research, not runtime proof for this plugin's content types
 
 Installed Upload service `node_modules/@strapi/upload/dist/server/services/upload.js` removes provider objects/formats and then deletes the Upload file record; relation cleanup is not gated by the catalog entry's publication state. Official Media Library docs warn that deleting an asset in use breaks linked content. Therefore deleting a file in Media Library is a global destructive asset action that can affect draft and published associations immediately. That differs from unlinking the media from a catalog entry, which follows the owning entry's D&P boundary. The agreed API policy still omits unavailable items and preserves the catalog record and other projected items.
 
-The plugin can omit an association whose file row/relation is absent or not readable at projection time. It cannot reliably detect an object-store outage or later provider 404 without a network probe; no per-request remote probe is proposed. URLs may be provider-generated or signed (Upload's output service signs files for private providers), but a valid URL at response time does not guarantee future availability.
+The plugin can omit an association whose file row/relation is absent or not readable at projection time. It cannot reliably detect an object-store outage or later provider 404 without a network probe; no per-request remote probe is proposed. Upload's output service can sign files for private providers; the public Catalog API must not use that capability. Resolve public accessibility using the configured provider's supported access semantics; omit private assets or assets whose public accessibility cannot be established from available metadata. Do not generate signed private URLs. A public URL at response time does not guarantee future availability.
 
 ### Public projection and compatibility
 
-The Feature 001 OpenAPI schemas use `additionalProperties: false`, so unconditionally adding `media` can break strict consumers despite being conceptually additive. The proposed compromise is to keep legacy response shapes exactly when `include` is absent and add media only for the explicit `include=media` request. When opted in, each applicable category/product/variant has `media: []` for no or filtered assets. Collection detail can expose media through its nested existing product data. Collection list and all default route responses remain unchanged. This API opt-in was not specified explicitly and is a review/approval item.
+The Feature 001 OpenAPI schemas use `additionalProperties: false`, so unconditionally adding `media` can break strict consumers despite being conceptually additive. Owner chose an always-present `media` field on category/product/variant objects, including `[]` for no or filtered assets. Update canonical OpenAPI schemas and examples; strict legacy consumers must update their schemas. Collection detail uses the same nested product projection; collection list remains unchanged. No include parameter is introduced.
 
-The projection allowlist is `type`, `url`, `mime`, `alternativeText`, `caption`, `width`, and `height`. It omits database IDs, provider identity/metadata, storage keys, folders, hashes, and unrelated upload internals. Text metadata is nullable; dimensions are nullable/omitted when Strapi has no value (contract below chooses nullable fields). Type is normalized to `image` or `video` from authoritative MIME.
+The projection allowlist is `type`, `url`, `mime`, `alternativeText`, `caption`, `width`, and `height`. It omits database IDs, provider identity/metadata, storage keys, folders, hashes, and unrelated upload internals. Text metadata and dimensions are nullable when Strapi has no value. Type is normalized to `image` or `video` from authoritative MIME.
 
 ### Permissions
 
@@ -40,7 +40,7 @@ Use existing Strapi Content Manager and Upload permissions. Content entry edits 
 
 ### Compatibility and persistence
 
-Optional media associations require no backfill: legacy entries have no associations and project as `[]` only in opt-in responses. No custom table or migration is proposed. Exact install/upgrade behavior and data retention still requires Owner runtime acceptance on a synthetic copy. Existing collection membership and product/variant commercial fields remain untouched.
+Optional media associations require no backfill: legacy entries have no associations and project as `[]`. No custom table or migration is proposed. Exact install/upgrade behavior and data retention still requires Owner runtime acceptance on a synthetic copy. Existing collection membership and product/variant commercial fields remain untouched.
 
 ## Sources
 
@@ -56,4 +56,4 @@ Optional media associations require no backfill: legacy entries have no associat
 - No Strapi host, runtime, database, build, or tests were started/run. Source evidence does not establish integration behavior for this plugin.
 - Native Upload deletion can sever published links immediately. User clarification specifies API handling but does not restore deleted asset relations; this is a documented operational limitation.
 - External storage outages and URL expiry after response cannot be detected without remote checks.
-- `include=media` and exact metadata fields are proposals for Architect and Owner approval because the approved spec does not define the query opt-in or exact field list.
+- Owner approved always-present media and the strict consumer compatibility tradeoff. Exact metadata fields remain part of the PLAN approval. Provider public-access detection must be verified against pinned host source/configuration before implementation; do not assume URL presence establishes public access.
