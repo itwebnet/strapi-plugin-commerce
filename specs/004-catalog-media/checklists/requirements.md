@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [ ] No [NEEDS CLARIFICATION] markers remain — three product decisions remain open for CLARIFY: media optionality/removal on published records, unavailable-asset fallback and eligibility, and variant media cardinality/order/representation.
-- [ ] Requirements are testable and unambiguous — FR-003 and FR-012 depend on the unresolved public representation; FR-012 records the boundary and is not an implementation-ready behavior.
+- [ ] Requirements are testable and unambiguous — FR-003 depends on the unresolved public representation; media optionality, unavailable-asset handling, cardinality and ordering require CLARIFY.
 - [ ] Success criteria are measurable — criteria describe observable outcomes, but exact media counts/representation remain unresolved.
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined for the stated scope; unresolved behaviors are explicitly listed above rather than assumed.
