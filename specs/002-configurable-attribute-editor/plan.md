@@ -124,21 +124,28 @@ or runtime verification is claimed from those dispatches.
 3. The values input resolves category/level from the live CM form, including
    unsaved owning-parent commands and separately loaded saved relations. Do not
    display stale or unrelated category fields while scope is unresolved.
-4. Fetch definitions with authenticated native CM reads and complete permitted
-   pagination. Honor field/entity permissions. Disabled/missing access leaves
-   values untouched; no privileged fallback. Show absence of permitted metadata
-   separately from an empty valid definition set.
+4. Resolve parent IDs from native relations but confirm the selected product and
+   applicable category through successful, identity-matched native draft detail
+   reads before querying definitions. Relation responses can contain base IDs of
+   unreadable targets. Fetch permitted definitions with native pagination; require
+   each returned definition's readable category and level to match the requested
+   scope, even if a query filter was sanitized away. Disable affected controls
+   when scope or metadata cannot be proven; zero visible results mean no readable
+   definitions, not proof that no protected definitions exist. No privileged fallback.
 5. Render text, safe integer, finite number or unset/true/false controls; a list
    uses a single typed choice control with separate absence. Labels fall back to
    key. Explicit clear removes only that key; ordinary empty text remains `""`.
 6. Write the entire retained map through native form `onChange(name, map)`, avoiding
-   its lossy event conversions. Preserve untouched/unknown/not-readable-definition
+   its lossy event conversions. Invalid numeric text is kept visible locally and
+   represented in the native pending JSON map/list by an invalid null value/element
+   that the server always rejects, not by the prior valid value or absent key. Preserve untouched/unknown/not-readable-definition
    keys. Loading, parent changes, stale responses, permissions and failed saves
    must never prune or coerce the map. Show readable conflicts for explicit repair.
 7. Native Save/Publish reaches the existing guarded Document Service path.
    Membership/type/graph rules are authoritative on the server. Missing required
    values warn on drafts, block publication; invalid supplied values always fail.
-   Inline native errors use array paths and safe messages/references.
+   Inline native errors use validated array paths rooted at real fields, with
+   unsafe/unreadable dynamic paths reduced to a safe root and safe messages/references.
 
 Detailed user/form/error/read contracts: [administration.md](./contracts/administration.md).
 Data and upgrade semantics: [data-model.md](./data-model.md).
@@ -162,7 +169,9 @@ No new lock, retry/queue service, SQL-write path or preflight-mutation endpoint.
 
 ### Upgrade and validation strategy
 
-Use native schema sync on an Owner-operated stopped disposable host; same tables,
+Use native schema sync on an Owner-operated stopped disposable host or approved
+copy, retaining a recoverable pre-upgrade snapshot and leaving the existing
+Feature 001 validation environment untouched unless Owner explicitly approves its use; same tables,
 identifiers/joins/maps, two nullable definition columns, no backfill or new required
 constraint. Validate fresh installation and retained-data upgrade separately.
 Compare pre/post IDs, snapshots, JSON scalar kinds, parent/draft anchors, permitted

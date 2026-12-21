@@ -16,9 +16,10 @@ Category 1 ← N AttributeDefinition (immediately effective, non-D&P)
 Category/Product/Variant.attributes = existing JSON map of typed scalar values
 ```
 
-Category fields resolve from that saved category. Product fields resolve from
-its candidate category; variant fields resolve from its candidate product's
-saved draft category. A missing/disconnected/unreadable parent is not an unrelated
+Category fields resolve from that saved readable category. Product fields resolve
+from its candidate category; variant fields resolve from its candidate product's
+saved draft category. Native relation IDs are only candidates; positively confirm
+readable parent/category draft identity through native detail before querying scope. A missing/disconnected/unreadable parent is not an unrelated
 or default category. Server parent validation stays mandatory even for drafts.
 
 ## AttributeDefinition — `plugin::commerce.attribute-definition`
@@ -76,6 +77,13 @@ metadata creation. No per-definition physical schema generation.
 | Present scalar | string / safe integer / finite number / boolean | Correct typed input or one choice |
 | Null/nested/unknown key | Invalid supplied value | Rejected; existing valid state unchanged |
 
+A transient invalid numeric string is not a stored scalar: the UI retains its
+visible raw text and places null in the pending map key or option-array element
+so native Save/Publish cannot persist the prior scalar or accidentally omit it.
+Null at an individual supplied key/option is always rejected; this is distinct
+from intentionally disabling the entire allowedValues list with null. Native
+reset/discard removes the transient UI state.
+
 UI data loading, permission changes and scope changes are not data mutations.
 Retain all map entries until an explicit value edit/clear. If a parent candidate
 makes an old readable key incompatible, show the key/value and repair reason
@@ -125,7 +133,9 @@ without hidden IDs, fields, values or counts. See the administration contract.
    metadata columns differ in the normalized database model. Do not add a new
    not-null requirement, default empty list, uniqueness constraint or row rewrite.
 2. Native Strapi schema synchronization handles the additive change on a stopped,
-   Owner-controlled disposable host retaining its schema history. No custom
+   Owner-controlled disposable host/copy retaining its schema history and a
+   recoverable pre-upgrade snapshot. Preserve the existing Feature 001 validation
+   environment unless its use is separately approved by Owner. No custom
    migration runner or bootstrap backfill is required for this model.
 3. Legacy null metadata is interpreted without updating rows. Existing attributes,
    IDs, both snapshots, join rows/anchors, publication state and public DTOs must

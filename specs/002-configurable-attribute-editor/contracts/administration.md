@@ -20,7 +20,9 @@ apply to the whole input, and must be propagated to all child controls.
 
 Definitions are managed in the native Attribute Definition collection filtered
 by category/level. Existing relation, key, level, type and requiredness controls
-remain standard inputs; new displayName is an ordinary optional string. This
+remain standard inputs; new displayName is an ordinary optional string. On upgrade,
+make both metadata fields available through native layout configuration without
+resetting an administrator's existing layout. This
 satisfies configuring definitions for a category without adding embedded CRUD
 or an independent category management system.
 
@@ -38,16 +40,27 @@ contracts):
 | Native request | Purpose / response handling |
 | --- | --- |
 | `GET /content-manager/collection-types/plugin::commerce.attribute-definition` | Filter by category documentId and level; consume native `results`/`pagination` and finish permitted pages |
-| `GET /content-manager/relations/:model/:documentId/:targetField` | Resolve saved owning relation (`category` or `product`), consuming native `results`/`pagination` |
-| `GET /content-manager/collection-types/plugin::commerce.product/:documentId?status=draft` | Resolve a selected variant parent's readable draft context when needed; native relation read resolves its category |
+| `GET /content-manager/relations/:model/:documentId/:targetField?status=draft` | Resolve saved owning relation (`category` or `product`), consuming native `results`/`pagination` |
+| `GET /content-manager/collection-types/plugin::commerce.product/:documentId?status=draft` | Confirm selected variant parent's readable draft context (`data.documentId` matches); native relation read resolves its category |
+| `GET /content-manager/collection-types/plugin::commerce.category/:documentId?status=draft` | Confirm selected/applicable category is readable (`data.documentId` matches) before any scoped definition query |
 
 Native relation selectors continue using CM available-relation endpoints. The
 adapter must consume their real saved/delta shapes; no fabricated REST Content
-API relation shape. Read only fields needed for definitions/scope. Keep native
+API relation shape. Read only fields needed for definitions/scope. The pinned relation `findExisting` response
+can contain base IDs of inaccessible target rows (its union of ID-only and
+permission-filtered rows); a relation result or form connect command is not
+proof of permission to read the target. For every selected parent and resolved
+category require a successful matching native draft detail response; 403, 404,
+empty data or mismatched documentId leaves scope unavailable. Never use an
+ID-only relation result to query definitions without that check. Keep native
 query sanitation, record conditions and field output sanitation; do not broaden
 permissions to make metadata queries succeed. Do not query public endpoints or
 force privileged populate for protected data. The absence of a readable field
-cannot be interpreted as a known empty value/definition.
+cannot be interpreted as a known empty value/definition. Since native query
+sanitation may remove filters, verify category documentId and level on each
+returned definition using readable data; mismatched or unverified scope must
+not contribute an editable control. Treat a zero-result permitted page set as
+no readable definitions, without asserting that no protected definitions exist.
 
 A label/key/type/requiredness/list needed for a control must be readable before
 that control is offered as editable. An unreadable label may fall back to an
@@ -76,7 +89,7 @@ physical IDs may identify disconnects but never become public attribute keys.
 | Saved child with connect/disconnect delta | Apply delta to saved relation, require one logical parent |
 | Parent disconnect/conflicting targets | No valid scope; preserve map, native save still rejects invalid relationship |
 | Scope/metadata loading or unavailable | Disable affected controls, show loading/error/permission notice, retain map |
-| Known accessible scope with zero definitions | Empty characteristics state; no JSON input requirement |
+| Known accessible scope with zero readable definitions | Neutral no-readable-characteristics state; no JSON input requirement or disclosure of hidden definitions |
 
 New native to-one selections are typically in `connect`, with the old parent in
 `disconnect`; unchanged saved relations need a separate native relation read.
@@ -128,10 +141,15 @@ absence. Empty configured list offers no supplied value and explains why.
   key after administrator action. Untouched keys survive, including keys without
   currently readable definitions. Never use truthiness to decide presence.
 - Numeric controls parse the whole entered representation and enforce finite/
-  safe-integer rules. Keep invalid/transient text and feedback in form state;
-  never truncate it with parseFloat or silently retain a different old number.
-  A supplied invalid scalar must prevent a successful save, including if native
-  Save/Publish is clicked while the control still has focus.
+  safe-integer rules. Keep invalid/transient raw text visible in local input state
+  and immediately put null in that key of the native pending JSON map or at that
+  option index of the pending list; this invalid element is rejected regardless
+  of the current definition's type. Do not send undefined/omit the key, keep the
+  previous valid scalar, truncate with parseFloat, or use null for the whole list
+  (that means intentional list disable). On valid input replace the invalid
+  element with the typed scalar; only explicit clear/delete removes it. Native
+  reset/discard/reload resets transient input state. Save/Publish while still
+  focused must fail server validation, including for invalid option rows.
 - Call native `onChange(name, completeMap)` or an equivalent explicit value call,
   avoiding generic number/checkbox/empty-string event conversions. New fields
   never inject a value merely because they have a listed first option or false.
@@ -151,8 +169,14 @@ Keep stable catalog reasons such as `ATTRIBUTE_VALUE_INVALID`,
 `ATTRIBUTE_DEFINITION_CONFLICT`, `RELATIONSHIP_CONFLICT` and
 `INCOMPLETE_PUBLICATION`. Internally dotted catalog paths remain usable by the
 existing validators. Native-admin `details.errors[].path` is an array, so pinned
-CM can map errors without `path.join` failures. Custom fields consume the nested
-error tree as well as root errors; they must not display only a root string.
+CM can map errors without `path.join` failures. Derive wire paths from known
+native root fields and permitted safe attribute keys or option indexes, not by
+blindly splitting arbitrary input paths. Invalid/unsafe/unreadable dynamic keys
+(e.g. malformed dotted keys or prototype keys) produce a generic safe root error;
+never reuse them as paths or message text. Custom fields consume `useField.rawError`
+(or native form error tree) for nested errors as well as root errors; do not
+assume the string `error` prop carries nested errors. Preserve actionable root
+feedback in the safe top-level message when native form error paths collide.
 
 Example native-admin HTTP 400 fragment for an invalid supplied choice:
 

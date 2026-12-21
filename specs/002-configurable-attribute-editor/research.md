@@ -104,13 +104,21 @@ not only the persisted document. Saved relations are lazy-loaded separately by C
 resolve them through its existing relation endpoint. A new to-one selection is
 in `connect`, with an existing parent potentially listed in `disconnect`.
 
-Resolve category editor scope from its saved documentId; product scope from its
-candidate category; variant scope from its candidate product's saved draft
-category. Resolve no scope when parent/permission/loading is unresolved. A new
+Resolve category editor scope from its saved readable documentId; product scope
+from its candidate category; variant scope from its candidate product's saved
+draft category. Confirm each selected parent/category using native draft detail
+reads (`data.documentId` matches; 403/404/empty data means unresolved); mere
+relation IDs or connect commands are not read permission, because pinned
+`findExisting` deliberately returns base IDs even for targets denied by conditions.
+Resolve no scope when parent/permission/loading is unresolved. A new
 category saves a draft before definitions can reference it. Fetch paginated
 category/level definitions through native CM reads with the admin fetch client.
 Complete visible pagination, retain native filtering/conditions/sanitization, and
-never query public catalog data to infer private definitions. Do not fetch hidden
+verify each result's readable category documentId and level match the scope.
+Native query sanitation can remove forbidden filters; do not rely solely on
+requested filter parameters. Treat zero visible results as no readable definitions
+rather than evidence of absence of hidden definitions. Never query public catalog
+data to infer private definitions. Do not fetch hidden
 fields through a privileged endpoint or fallback to unrestricted Document Service.
 
 **Rationale**: Pinned exports and source expose the necessary context. Relation
@@ -119,6 +127,13 @@ would show the wrong fields after parent selection/disconnection. `useForm`
 event handling converts numeric values with parseFloat and empty strings to null;
 the editor must instead call `onChange(name, completeMap)` with an explicitly
 parsed typed value. This preserves false, zero, optional empty strings and absence.
+For invalid numeric text, retain the raw text locally for correction and write a
+null at the pending JSON map key or option-array element via the native form
+explicit value path. Null is rejected for every supplied scalar/option element;
+it cannot become valid under a concurrent type change or serialize as omission.
+Only explicit unset/delete removes an entry. Native reset/discard clears temporary
+input state. The outer JSON validation accepts the pending object/array; the
+existing authoritative guard rejects its invalid element on Save/Publish.
 
 **Alternatives considered**: Persisted parent alone fails unsaved reassignment;
 URL parsing/deep private imports increase coupling; a new context API would
@@ -131,7 +146,8 @@ would violate data preservation. The detailed state contract is in
 [relation input and command shape](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/admin/src/pages/EditView/components/FormInputs/Relations/Relations.tsx),
 [form values/events](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/admin/admin/src/components/Form.tsx),
 [native relation routes](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/routes/admin.ts),
-[relation permissions](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/controllers/relations.ts).
+[relation permissions and ID-only union](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/controllers/relations.ts),
+[native collection detail and list permission handling](https://github.com/strapi/strapi/blob/47370b27aabf7f809aabd8d1a98d76ef4f94cfb9/packages/core/content-manager/server/src/controllers/collection-types.ts).
 
 ## R3 — Compatible definition metadata and native schema synchronization
 
@@ -192,7 +208,10 @@ not prove PostgreSQL rollback or concurrency.
 ## R5 — Native errors and permission-safe conflict feedback
 
 **Decision**: Keep dotted internal catalog issue paths/reason codes; serialize
-paths as arrays for native admin validation errors. Add structured internal
+paths as arrays for native admin validation errors. Build paths from known root
+fields and safe permitted attribute keys/option indexes, not arbitrary supplied
+strings split on dots. Route unsafe or unreadable keys to the safe edited root
+with a generic reason. Add structured internal
 conflict references (model/documentId/snapshot/key), never IDs inside unchecked
 messages. At the native-admin error boundary use the authenticated request's
 `userAbility` and CM permission checker against each affected entity and field,
