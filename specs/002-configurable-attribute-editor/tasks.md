@@ -179,3 +179,30 @@
 - Codex's round-2 evidence (65 isolated units, target Node 22.23.4, typecheck, acceptance compilation) applies to `28bde241e987dfd28658f82b84daf35991d178ee` only.
 - Architect corrected native CM flat pagination query parameters; permission-checked nested attribute feedback against readable definition metadata and collapsed protected cross-record keys before grouping; routed definition/reparent conflict feedback to edited native roots; verified actual V1 host and baseline identity before Strapi load. Added isolated regression cases for the native page request and permission-safe error paths.
 - Exact corrected SHA is recorded in Issue #3. Required unit/source checks for this correction are pending Owner execution; no Architect checks were executed. V1–V12 remain pending. No approval to validate or merge is implied.
+
+## Owner development acceptance — 2026-12-21
+
+Owner approved the focused acceptance scope and explicitly deferred remaining
+extended dynamic scenarios until public release preparation. This supersedes
+the pending execution schedule above for the development milestone only; it
+does not mark unexecuted scenarios passed or waive the pre-release gate.
+All 31 implementation/preparation tasks remain complete. See [Issue #3](https://github.com/itwebnet/strapi-plugin-commerce/issues/3)
+for checkpoint evidence and [Issue #4](https://github.com/itwebnet/strapi-plugin-commerce/issues/4)
+for outstanding release-blocking validation.
+
+| Evidence | Result / binding |
+|---|---|
+| F002 build/preflight and V1 isolated copy, recovery dump, legacy baseline | PASS on runtime source `bc173aa50c3d7cd5512364f65d860f121e15a14c`; tarball SHA-256 `1366c3bbe3eb346726d481457554f04800eaebbf67b770db2759bcbf4e79677c`, copied host/DB under `.commerce-validation-f002.w9esmE`, port 1338 / PostgreSQL 17 port 55433 |
+| V1 native schema/data preservation and repeat startup | PASS with corrected comparison source `e34a360e177d6de84ceb0343bd5f38dd540bc0a4`; unchanged F002 artifact, original baselines retained; exactly two nullable columns, no backfill, retained physical/logical state and idempotence |
+| V1 exact public catalog comparison | PASS on unchanged runtime artifact; categories, products and detail DTOs match F001 capture. Native additive layout fields observed; subsequent normalized layout check not separately returned. |
+| Native UI, list and label | Owner observed existing category value, empty-list conflict rejection, successful saving of compatible two-option list, native Design System controls, Department label, single-select `sportswear` save/reopen; UI correction source `f04a7e8662c814a36bfe95bbedd0192524e1f0af` with reported typecheck/unit PASS. |
+| Full entry page navigation correction | `dd4825b60d2091b1c660fcc52a6fa5b3aa4d99f0`: 67/67 units, typecheck, SDK build/verify, pack/install PASS; native startup failed on incomplete view config. Corrected source `8944219bd706578fcb55b50ba4dc3994ba38c863`: Owner reported guarded rebuild/update/restart successful, then configured four existing views and verified full-page category link/navigation. Detailed final command log and artifact digest not supplied; no exact final unit count claimed. |
+| Three-level editor, final source | Browser evidence: Synthetic Apparel draft Department = sportswear, Synthetic Shirt material = synthetic_cotton, SYN-APPAREL-M size = M with SKU, price, currency, stock and parent retained. Supported page editing observed; extended modal guard, other cases and fresh default configuration not separately exercised. |
+
+V2–V12 are **partial or not run**, not full PASS. Release issue #4 identifies
+unexecuted checks, including fresh install, all typed combinations, live scopes,
+direct invalid writes, RBAC, list races and lifecycle/public regressions.
+Previously deferred dependency advisory assessment and optional GraphQL checks
+remain pending, as do npm publication and deployment. No ABS mutation or
+production deployment. Original F001 validation environment and F002 recovery
+snapshot retained. No merge authorization is inferred from development acceptance.
