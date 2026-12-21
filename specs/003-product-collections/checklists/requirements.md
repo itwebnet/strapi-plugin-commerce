@@ -31,6 +31,6 @@
 
 ## Notes
 
-- All six Owner-listed CLARIFY topics were resolved and recorded in the spec during the authorized CLARIFY stage.
+- All six Owner-listed CLARIFY topics and the follow-up Owner decision on draft versus published membership were resolved and recorded in the spec.
 - Checklist items assess requirements quality and completeness; they do not represent implementation or runtime validation evidence.
 - Stage gate: PLAN remains unavailable until Architect Review and Owner approval of this CLARIFY delivery.
