@@ -148,5 +148,5 @@ As an existing plugin user, I can continue using flat categories and existing ca
 - Preserve existing category attributes, media, commercial data, relationships, RBAC, publication boundaries, and Features 001–004 contracts.
 - Do not copy ABS architecture automatically or modify ABS.
 - No slug, description, SEO, attribute inheritance, CMS pages, menus, frontend styling, checkout, payments, release, or deployment.
-- SPECIFY validation is limited to static document and Git checks. No application code changes, tests, DEV, database, or container operations.
-- Stop after SPECIFY delivery for independent Architect review and Owner approval. Do not proceed to CLARIFY, PLAN, TASKS, IMPLEMENT, or VALIDATE.
+- CLARIFY validation is limited to static document and Git checks. No application code changes, tests, DEV, database, or container operations.
+- Stop after CLARIFY delivery for independent Architect review and Owner approval. Do not proceed to PLAN, TASKS, IMPLEMENT, or VALIDATE.

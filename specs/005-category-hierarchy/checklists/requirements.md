@@ -13,24 +13,24 @@
 
 ## Requirement Completeness
 
-- [x] No `[NEEDS CLARIFICATION]` markers remain; unresolved Owner decisions are explicitly listed in “Open Questions for CLARIFY”
-- [x] Requirements are testable and unambiguous — FR-002, FR-004, and FR-007 through FR-019 identify unresolved behavior whose acceptance criteria cannot be finalized until CLARIFY
+- [x] No `[NEEDS CLARIFICATION]` markers or unresolved Owner policy decisions remain after CLARIFY
+- [x] Requirements are testable and unambiguous following the 13 Owner decisions recorded in Clarifications
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
-- [x] All acceptance scenarios are defined for the stated journeys; unresolved policy outcomes are called out rather than guessed
+- [x] All acceptance scenarios cover the approved hierarchy, lifecycle, retrieval, and compatibility behavior
 - [x] Edge cases are identified
 - [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
 
-- [x] All functional requirements have clear acceptance criteria — acceptance of depth, parent count, product placement, moves, ordering, parent deletion, publication propagation, and public retrieval depends on Owner decisions listed for CLARIFY
+- [x] All functional requirements have acceptance criteria grounded in approved CLARIFY decisions
 - [x] User scenarios cover primary flows
-- [x] Feature meets measurable outcomes defined in Success Criteria once the identified policy decisions are resolved
+- [x] Feature meets measurable outcomes defined in Success Criteria under the approved policy decisions
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- The unchecked items are intentional SPECIFY-stage findings, not Owner-approved defaults. Resolve them during the separately authorized `$speckit-clarify` stage before `$speckit-plan`.
-- Owner decisions are grouped in “Open Questions for CLARIFY”; this specification does not choose among materially different behaviors.
-- SPECIFY delivery stops here, pending independent Architect review and Owner approval.
+- The 13 Owner policy decisions are grouped in the specification's `Clarifications` section and reflected in requirements, scenarios, and success criteria.
+- Selection of a convenient tree editor and verification of Strapi 5 Draft & Publish semantics belong to PLAN; no implementation architecture has been approved.
+- CLARIFY delivery awaits independent Architect review and Owner approval before PLAN.
