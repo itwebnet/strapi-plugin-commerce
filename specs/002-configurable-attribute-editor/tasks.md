@@ -170,4 +170,4 @@
 - `git diff --check`: PASS before delivery.
 - Commands ran under Node.js 24.19.0 / npm 12.2.0 because Node 22 is not installed in this execution environment. Owner host procedures enforce Node 22. No Strapi runtime, browser, PostgreSQL, container, migration, SDK build, package install into a host, or V scenario was run.
 - Constitution 1.0.0 self-check: PASS for scope, native Strapi architecture, existing validation/transaction/RBAC/public contract preservation, synthetic-only fixtures, and the Owner/Architect/Codex execution boundary. This is not independent Architect approval.
-- The exact implementation source commit and delivered remote SHA are recorded in the Issue #3 checkpoint after push; all evidence above is tied to the committed source tree, with only this evidence record added in the subsequent documentation checkpoint.
+- Unit/source evidence is bound to implementation source commit `2ee89f87373908da6224c67477d79a4bff745ae7`. This exact commit was pushed and matched `origin/002-configurable-attribute-editor`; the later task-evidence commit changes only this file. The Issue #3 checkpoint records the final delivered remote SHA.
