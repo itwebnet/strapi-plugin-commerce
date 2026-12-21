@@ -3,6 +3,7 @@ export default {
   collectionName: 'commerce_variants',
   info: { singularName: 'variant', pluralName: 'variants', displayName: 'Variant' },
   options: { draftAndPublish: true },
+  config: { settings: { relationOpenMode: 'page' } },
   pluginOptions: { 'content-manager': { visible: true }, 'content-type-builder': { visible: false } },
   attributes: {
     product: { type: 'relation', relation: 'manyToOne', target: 'plugin::commerce.product', inversedBy: 'variants', required: true },

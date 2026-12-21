@@ -77,6 +77,18 @@ Use `unstable_useContentManagerContext`, `useForm` and `useField` exported by
 Resolve current form commands against saved native relations by logical documentId;
 physical IDs may identify disconnects but never become public attribute keys.
 
+Owner-approved navigation boundary (2026-12-21): Strapi 5.67.0's public
+Content Manager context resolves the URL document, not the current relation
+modal document. Commerce collections default to the native `relationOpenMode:
+page` setting. Existing saved Content Manager settings are preserved: administrators
+of upgraded hosts must set **Relation open behavior → Navigate to page** in
+Configure the view for each Commerce collection. The attribute editor is supported
+on the full edit page (including a new tab), not in relation dialogs. Inside an
+accessible dialog, do not mount the URL-based scope adapter or offer map edits;
+show the instruction to open the entry page and retain the existing value.
+Do not import private Strapi modal APIs or modify the Strapi core. Native
+relation selection and Save/Publish behavior remain unchanged.
+
 | Entry/form state | Applicable scope / visible behavior |
 | --- | --- |
 | Unsaved category | Save draft first notice; empty initial map retained |

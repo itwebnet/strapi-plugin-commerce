@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Field, Flex, SingleSelect, SingleSelectOption, TextInput, Typography } from '@strapi/design-system';
 import { useField, useForm, type InputProps } from '@strapi/strapi/admin';
 import {
@@ -13,7 +13,21 @@ import {
 } from '../utils/attribute-editor';
 import { useAttributeScope } from '../hooks/use-attribute-scope';
 
+// The pinned public Content Manager context is URL-based. It cannot identify
+// the record in a relation dialog. Do not mount the page scope adapter there.
 export function AttributesInput(props: InputProps) {
+  const [surface, setSurface] = useState<'pending' | 'page' | 'dialog'>('pending');
+  const identifySurface = useCallback((element: HTMLDivElement | null) => {
+    if (element) setSurface(element.closest('[role="dialog"], [aria-modal="true"]') ? 'dialog' : 'page');
+  }, []);
+
+  return <div ref={identifySurface}>
+    {surface === 'dialog' && <Typography textColor="neutral600" role="status">Open this entry on its own page to edit characteristics. Existing values are retained.</Typography>}
+    {surface === 'page' && <PageAttributesInput {...props} />}
+  </div>;
+}
+
+function PageAttributesInput(props: InputProps) {
   const field = useField<Record<string, unknown>>(props.name);
   const form = useForm('Commerce attribute editor', (state) => ({
     values: state.values as Record<string, unknown>,

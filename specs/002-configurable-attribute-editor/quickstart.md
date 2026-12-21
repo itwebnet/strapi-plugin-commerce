@@ -156,6 +156,15 @@ a helper requiring the new artifact cannot be used to certify the old installati
 
 ## Synthetic fixture and direct native CM scenario
 
+For the pinned Strapi 5.67.0, use full entry pages for attribute editing.
+On an upgraded host, preserve saved layouts and set **Relation open behavior →
+Navigate to page** via Configure the view for the four Commerce collections.
+Verify a relation click navigates to the target entry page and the correct
+attributes are shown. If an old modal setting is still active, the attributes
+input must show the full-page instruction without loading or editing the map.
+Fresh Commerce collection configurations default to page navigation.
+
+
 Use distinct new test records, with no production content:
 
 - Category A: synthetic apparel; category `department` string, product `material`

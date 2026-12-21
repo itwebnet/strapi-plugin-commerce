@@ -3,7 +3,7 @@ export default {
   collectionName: 'commerce_products',
   info: { singularName: 'product', pluralName: 'products', displayName: 'Product' },
   options: { draftAndPublish: true },
-  config: { metadatas: { variants: { edit: { editable: false } } } },
+  config: { settings: { relationOpenMode: 'page' }, metadatas: { variants: { edit: { editable: false } } } },
   pluginOptions: { 'content-manager': { visible: true }, 'content-type-builder': { visible: false } },
   attributes: {
     category: { type: 'relation', relation: 'manyToOne', target: 'plugin::commerce.category', inversedBy: 'products', required: true },
