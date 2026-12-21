@@ -13,24 +13,24 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — three product decisions remain open for CLARIFY: media optionality/removal on published records, unavailable-asset fallback and eligibility, and variant media cardinality/order/representation.
-- [ ] Requirements are testable and unambiguous — FR-003 depends on the unresolved public representation; media optionality, unavailable-asset handling, cardinality and ordering require CLARIFY.
-- [ ] Success criteria are measurable — criteria describe observable outcomes, but exact media counts/representation remain unresolved.
+- [x] No [NEEDS CLARIFICATION] markers remain — all three product decisions are recorded in the Clarifications section.
+- [x] Requirements are testable and unambiguous — media optionality, publication timing, unavailable-asset fallback, cardinality, allowed types, ordering, and public list representation are specified.
+- [x] Success criteria are measurable — public media completeness and ordering, draft exclusion, compatibility, and authorization outcomes are verifiable.
 - [x] Success criteria are technology-agnostic (no implementation details)
-- [x] All acceptance scenarios are defined for the stated scope; unresolved behaviors are explicitly listed above rather than assumed.
-- [ ] Edge cases are identified and their outcomes are specified — missing/unavailable media fallback needs an Owner decision.
+- [x] All acceptance scenarios are defined for the stated scope.
+- [x] Edge cases are identified and their outcomes are specified, including unavailable assets and disallowed media types.
 - [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria — media representation and unavailable-asset handling remain open.
+- [x] All functional requirements have clear acceptance criteria.
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria — criteria are observable but depend on the public representation decision.
+- [x] Feature meets measurable outcomes defined in Success Criteria.
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- SPECIFY is complete as a draft. The three unresolved markers are intentionally retained because the Owner requested product ambiguity be surfaced for CLARIFY rather than decided in this stage.
+- SPECIFY was delivered as a draft with three open product decisions. CLARIFY recorded Owner answers for all three and removed the markers.
 - This checklist assesses requirements quality only; it is not implementation or runtime validation evidence.
-- Do not advance to CLARIFY or PLAN until Architect Review and Owner approval of this SPECIFY delivery.
+- Do not advance to PLAN until Architect Review and Owner approval of this CLARIFY delivery.
