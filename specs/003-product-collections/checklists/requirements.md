@@ -13,24 +13,24 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — three markers remain for the Owner-listed CLARIFY topics: identity/name; lifecycle, membership, empty-state and deletion; ordering and public retrieval.
-- [x] Requirements are testable and unambiguous where settled; unresolved decisions are explicitly marked for CLARIFY.
-- [ ] Success criteria are measurable — SC-003 and SC-006 depend on public API and lifecycle decisions that remain open.
+- [x] No [NEEDS CLARIFICATION] markers remain.
+- [x] Requirements are testable and unambiguous.
+- [x] Success criteria are measurable.
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined for the settled scope
-- [x] Edge cases are identified, with unresolved outcomes explicitly referred to CLARIFY
+- [x] Edge cases are identified and their outcomes are specified.
 - [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
 
-- [x] All settled functional requirements have clear acceptance criteria; unresolved requirements are explicitly marked for CLARIFY.
+- [x] All functional requirements have clear acceptance criteria.
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria — lifecycle and API outcomes cannot be fully assessed until the marked decisions are resolved.
+- [x] Feature meets measurable outcomes defined in Success Criteria.
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- Three clarification markers remain intentionally. They consolidate the six Owner-listed topics without deciding their outcomes during SPECIFY.
-- Items marked incomplete require spec updates during the authorized CLARIFY stage before `$speckit-plan`.
-- Stage gate: do not run `$speckit-clarify` until Architect Review and Owner approval of this SPECIFY delivery.
+- All six Owner-listed CLARIFY topics were resolved and recorded in the spec during the authorized CLARIFY stage.
+- Checklist items assess requirements quality and completeness; they do not represent implementation or runtime validation evidence.
+- Stage gate: PLAN remains unavailable until Architect Review and Owner approval of this CLARIFY delivery.
