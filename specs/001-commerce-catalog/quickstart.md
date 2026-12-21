@@ -73,8 +73,12 @@ do not mark unexecuted tests complete.
 
 Only after the prerequisites/gates above, inspect the approved SDK build script,
 build a local package and create a fresh external host. The CLI flags below were
-checked in the published create-strapi-app 5.67.0 package; choose PostgreSQL and
-the isolated database through interactive configuration, never password flags.
+checked in the published create-strapi-app 5.67.0 package. Omit all database
+CLI flags to enable interactive configuration (a partial `--dbclient` invocation
+requires all database flags, including a password). Decline the default SQLite,
+choose PostgreSQL, and enter the isolated loopback host, port, database, role and
+password interactively; disable SSL for the local disposable cluster. Never pass
+the password on the command line.
 Do not select SQLite or a cloud deployment. `--no-run` prevents automatic startup.
 
 ```bash
@@ -85,7 +89,7 @@ artifact_dir="$validation_root/artifacts"
 mkdir "$artifact_dir"
 package_file=$(npm pack --ignore-scripts --pack-destination "$artifact_dir" --silent)
 sha256sum "$artifact_dir/$package_file"
-npx create-strapi-app@5.67.0 "$validation_root/host" --typescript --use-npm --no-run --no-example --no-git-init --dbclient postgres
+npx create-strapi-app@5.67.0 "$validation_root/host" --typescript --use-npm --no-run --no-example --no-git-init
 cd "$validation_root/host"
 npm install "$artifact_dir/$package_file"
 ```
