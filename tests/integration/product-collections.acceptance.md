@@ -16,6 +16,9 @@ layouts before installing this artifact. Capture requires:
 ```bash
 COMMERCE_BASELINE_SOURCE_SHA=e34a360e177d6de84ceb0343bd5f38dd540bc0a4
 COMMERCE_BASELINE_ARTIFACT_SHA256=1366c3bbe3eb346726d481457554f04800eaebbf67b770db2759bcbf4e79677c
+# Also set COMMERCE_F002_VALIDATION_HOST_DIR and
+# COMMERCE_F002_VALIDATION_DATABASE_NAME to the retained Feature 002 environment.
+# The upgrade host/database must be a separate disposable copy of that baseline.
 ```
 
 Run `product-collections-upgrade.acceptance.js` after guarded install and native

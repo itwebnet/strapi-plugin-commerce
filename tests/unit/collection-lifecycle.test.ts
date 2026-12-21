@@ -29,6 +29,29 @@ test('saved native Product relation is stamped as a complete sorted snapshot', a
   assert.deepEqual(fake.rows.get(1).collectionMembershipIds, ['a', 'b']);
 });
 
+test('missing native collection relation is never silently stamped as an empty membership', async () => {
+  const fake: any = storage({ id: 1, documentId: 'p', collectionMembershipIds: ['a'] });
+  await assert.rejects(stampDraftMembership(fake, 'p'), /Malformed native collection relation/);
+  assert.deepEqual(fake.rows.get(1).collectionMembershipIds, ['a']);
+});
+
+test('discard collection anchors are resolved sequentially on the shared transaction connection', async () => {
+  const fake: any = storage({ id: 1, documentId: 'p', collections: [] });
+  const originalDocuments = fake.documents;
+  let active = false;
+  fake.documents = (uid: string) => uid === UIDS.collection
+    ? { findOne: async ({ documentId }: any) => {
+        assert.equal(active, false, 'concurrent collection reads are not allowed');
+        active = true;
+        await Promise.resolve();
+        active = false;
+        return { id: documentId === 'a' ? 8 : 9, documentId };
+      } }
+    : originalDocuments(uid);
+  await restoreDraftMembership(fake, 'p', ['a', 'b']);
+  assert.deepEqual(fake.rows.get(1).collectionMembershipIds, ['a', 'b']);
+});
+
 test('a cloned Product receives only the membership selected by its resulting native draft relation', async () => {
   const fake: any = storage({ id: 9, documentId: 'clone', collections: [{ documentId: 'b' }] });
   assert.deepEqual(await stampDraftMembership(fake, 'clone'), ['b']);

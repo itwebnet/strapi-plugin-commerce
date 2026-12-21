@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { assertApprovedSource, assertLocalOrigin } from './helpers/owner-host';
+import { assertApprovedSource, assertLocalOrigin, assertRunningOwnerHost } from './helpers/owner-host';
 
 /** Owner-run V4 public HTTP contract. Requires already prepared synthetic records. */
 export async function runProductCollectionsAcceptance(baseUrl: string): Promise<void> {
   const root = assertLocalOrigin(baseUrl);
+  await assertRunningOwnerHost(root);
   const listedResponse = await fetch(`${root}/api/commerce/catalog/collections?limit=1&offset=0`);
   assert.equal(listedResponse.status, 200);
   const listed: any = await listedResponse.json();

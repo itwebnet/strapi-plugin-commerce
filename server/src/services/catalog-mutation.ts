@@ -699,7 +699,8 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
       const resultId = result?.documentId;
       if (context.uid === UIDS.product && ['create', 'update', 'clone'].includes(context.action)) {
         const membershipId = resultId ?? context.params.documentId;
-        if (typeof membershipId === 'string') await stampDraftMembership(strapi, membershipId);
+        if (typeof membershipId !== 'string') throw await createHostValidationError(strapi.dirs.app.root, [issue('collections', 'Native Product write did not return a logical identity.', 'RELATIONSHIP_CONFLICT')]);
+        await stampDraftMembership(strapi, membershipId);
       }
       if (deleteMembership && context.uid === UIDS.collection) {
         await removeDeletedCollectionMembership(strapi, deleteMembership, context.params.documentId);

@@ -22,7 +22,7 @@ export async function verifyProductCollectionsUpgrade(): Promise<void> {
     for (const uid of [UIDS.category, UIDS.product, UIDS.variant, UIDS.definition]) {
       const oldSchema = before.schema[uid] as Record<string, any>;
       for (const [field, definition] of Object.entries(oldSchema)) {
-        assert.deepEqual(strapi.contentTypes[uid].attributes[field], definition, `legacy schema changed for ${uid}.${field}`);
+        assert.deepEqual(JSON.parse(JSON.stringify(strapi.contentTypes[uid].attributes[field])), definition, `legacy schema changed for ${uid}.${field}`);
       }
     }
     for (const status of ['draft', 'published']) {
@@ -35,7 +35,7 @@ export async function verifyProductCollectionsUpgrade(): Promise<void> {
         const legacyProduct = { ...product };
         delete legacyProduct.collections;
         delete legacyProduct.collectionMembershipIds;
-        assert.deepEqual(legacyProduct, previous, `legacy product data changed: ${product.documentId}`);
+        assert.deepEqual(JSON.parse(JSON.stringify(legacyProduct)), previous, `legacy product data changed: ${product.documentId}`);
         assert.equal(product.collectionMembershipIds ?? null, null, 'legacy Product membership must remain null until a guarded Product Save');
       }
       assert.equal(current.length, old.length);

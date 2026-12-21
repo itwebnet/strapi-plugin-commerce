@@ -34,7 +34,7 @@ export async function collectionIdsFromRelation(collections: unknown): Promise<s
 export async function stampDraftMembership(strapi: any, documentId: string): Promise<string[]> {
   const product = await strapi.documents(UIDS.product).findOne({ documentId, status: 'draft', populate: { collections: true } });
   if (!product?.id) throw new Error('Saved product draft is unavailable.');
-  const ids = await collectionIdsFromRelation(product.collections ?? []);
+  const ids = await collectionIdsFromRelation(product.collections);
   const metadata = strapi.db.metadata.get(UIDS.product);
   const field = metadata?.attributes?.collectionMembershipIds;
   if (!field?.columnName) throw new Error('Product membership metadata is unavailable.');
@@ -46,8 +46,13 @@ export async function stampDraftMembership(strapi: any, documentId: string): Pro
 
 export async function restoreDraftMembership(strapi: any, documentId: string, membership: unknown): Promise<string[]> {
   const ids = validateMembershipSnapshot(membership);
-  const collections = await Promise.all(ids.map((id) => strapi.documents(UIDS.collection).findOne({ documentId: id, status: 'draft' })));
-  if (collections.some((collection: any) => !collection?.id)) throw new Error('Published membership lost its retained collection anchor.');
+  // The pinned Strapi transaction shares one connection; do not issue parallel reads.
+  const collections: any[] = [];
+  for (const id of ids) {
+    const collection = await strapi.documents(UIDS.collection).findOne({ documentId: id, status: 'draft' });
+    if (!collection?.id || collection.documentId !== id) throw new Error('Published membership lost its retained collection anchor.');
+    collections.push(collection);
+  }
   const product = await strapi.documents(UIDS.product).findOne({ documentId, status: 'draft' });
   if (!product?.id) throw new Error('Discarded product draft is unavailable.');
   const tx = await strapi.db.transaction();

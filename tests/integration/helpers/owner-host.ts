@@ -62,18 +62,24 @@ export function assertV1CopyAndRecovery(): { hostDir: string; database: string; 
   const copyId = process.env.COMMERCE_UPGRADE_COPY_ID;
   const protectedHostDir = process.env.COMMERCE_F001_VALIDATION_HOST_DIR;
   const protectedDatabase = process.env.COMMERCE_F001_VALIDATION_DATABASE_NAME;
+  const protectedF002HostDir = process.env.COMMERCE_F002_VALIDATION_HOST_DIR;
+  const protectedF002Database = process.env.COMMERCE_F002_VALIDATION_DATABASE_NAME;
   const recoveryPath = process.env.COMMERCE_RECOVERY_SNAPSHOT_PATH;
-  if (!hostDir || !database || !copyId || !protectedHostDir || !protectedDatabase || !recoveryPath ||
+  if (!hostDir || !database || !copyId || !protectedHostDir || !protectedDatabase ||
+    !protectedF002HostDir || !protectedF002Database || !recoveryPath ||
     !/^commerce_validation_002_[a-z0-9_]+$/.test(database) || !/^[a-z0-9_-]{8,64}$/.test(copyId)) {
     throw new Error('V1 requires a separately identified upgrade copy, protected F001 environment identity and recovery snapshot path.');
   }
   const resolvedHost = realpathSync(path.resolve(hostDir));
-  const protectedHost = realpathSync(path.resolve(protectedHostDir));
-  const hostRelationship = path.relative(protectedHost, resolvedHost);
-  const protectedRelationship = path.relative(resolvedHost, protectedHost);
   const nested = (relative: string) => relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
-  if (nested(hostRelationship) || nested(protectedRelationship) || database === protectedDatabase) {
-    throw new Error('V1 upgrade copy must be separate from the retained Feature 001 validation environment.');
+  for (const protectedDirectory of [protectedHostDir, protectedF002HostDir]) {
+    const protectedHost = realpathSync(path.resolve(protectedDirectory));
+    if (nested(path.relative(protectedHost, resolvedHost)) || nested(path.relative(resolvedHost, protectedHost))) {
+      throw new Error('V1 upgrade copy must be separate from retained Feature 001 and Feature 002 validation hosts.');
+    }
+  }
+  if (database === protectedDatabase || database === protectedF002Database) {
+    throw new Error('V1 upgrade copy must not target a retained Feature 001 or Feature 002 database.');
   }
   return { hostDir: resolvedHost, database, copyId, recovery: assertRecoverySnapshot(recoveryPath) };
 }
