@@ -370,8 +370,8 @@ async function validateDelete(strapi: StrapiLike, uid: string, documentId: strin
 }
 
 async function validateDiscard(strapi: StrapiLike, uid: string, documentId: string): Promise<void> {
-  const [published, draft] = await sequential(['published', 'draft'] as const, (status) => strapi.documents(uid).findOne({ documentId, status,
-    populate: populateFor(uid) }));
+  const published = await strapi.documents(uid).findOne({ documentId, status: 'published', populate: populateFor(uid) });
+  const draft = await strapi.documents(uid).findOne({ documentId, status: 'draft', populate: populateFor(uid) });
   if (!published) {
     if (uid === UIDS.variant && draft?.product?.documentId) {
       await validateRetainedVariantState(strapi, [draft.product.documentId], undefined, [documentId]);
