@@ -150,3 +150,37 @@ test('native product publication accepts a complete stored draft variant without
   assert.equal(published, true);
   assert.deepEqual(await strapi.documents(UIDS.variant).findMany({ status: 'published' }), []);
 });
+
+test('native Content Manager category update decodes JSON editor text before validation and persistence', async () => {
+  let category = { id: 1, documentId: 'cat', name: 'Synthetic Apparel', attributes: {}, products: [], publishedAt: null };
+  const definition = { id: 2, documentId: 'def', category: { id: 1, documentId: 'cat' },
+    key: 'department', level: 'category', valueType: 'string', required: false };
+  let middleware: any;
+  const query = async (uid: string, params: any) => {
+    if (uid === UIDS.category) return params.status === 'published' ? [] : [category];
+    if (uid === UIDS.definition) return [definition];
+    return [];
+  };
+  const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined };
+  const strapi: any = {
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
+    documents: Object.assign((uid: string) => ({
+      findMany: (params: any) => query(uid, params),
+      findOne: async (params: any) => (await query(uid, params)).find((row: any) => row.documentId === params.documentId) ?? null,
+    }), { use: (fn: any) => { middleware = fn; } }),
+    contentTypes: {},
+  };
+  registerCatalogMutationBoundary(strapi);
+  const context = { uid: UIDS.category, action: 'update', params: { documentId: 'cat', status: 'draft',
+    data: { name: category.name, attributes: JSON.stringify({ department: 'synthetic_apparel' }, null, 2), products: { connect: [], disconnect: [] } } } };
+  let nextCalls = 0;
+  await middleware(context, async () => {
+    nextCalls += 1;
+    assert.deepEqual(context.params.data.attributes, { department: 'synthetic_apparel' });
+    assert.ok(!Object.hasOwn(context.params.data, 'products'));
+    category = { ...category, attributes: context.params.data.attributes };
+    return category;
+  });
+  assert.equal(nextCalls, 1);
+  assert.deepEqual(category.attributes, { department: 'synthetic_apparel' });
+});

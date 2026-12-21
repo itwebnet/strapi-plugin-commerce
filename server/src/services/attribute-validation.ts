@@ -15,6 +15,18 @@ export type AttributeDefinition = {
 const KEY = /^[A-Za-z][A-Za-z0-9_]*$/;
 const unsafeKeys = new Set(['__proto__', 'prototype', 'constructor']);
 
+/** The native Content Manager JSON editor sends the entire map as JSON text.
+ * Decode that representation once; the strict map/value validator still
+ * rejects malformed JSON, non-object roots and invalid nested values. */
+export function decodeAttributeMapInput(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
 export function validateAttributeMap(
   values: unknown,
   definitions: AttributeDefinition[],

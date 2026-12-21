@@ -1,6 +1,6 @@
 import { UIDS } from '../uids';
 import { createHostValidationError, issue, type CatalogErrorItem } from './errors';
-import { validateAttributeMap, type AttributeDefinition } from './attribute-validation';
+import { decodeAttributeMapInput, validateAttributeMap, type AttributeDefinition } from './attribute-validation';
 import { validateCommercial } from './commercial-validation';
 import { findSkuConflict, validateRelationCandidate } from './catalog-integrity';
 import { validateDefinitionSave, validateDefinitionDelete } from './attribute-definition-service';
@@ -220,6 +220,12 @@ async function validateRetainedVariantState(strapi: StrapiLike, affectedProductI
 
 async function validateRecord(strapi: StrapiLike, uid: string, documentId: string | undefined, data: Record<string, any>, status: string | undefined, clone = false): Promise<void> {
   const current = documentId ? await strapi.documents(uid).findOne({ documentId, ...(uid === UIDS.definition ? {} : {status: 'draft'}), populate: populateFor(uid) }) : undefined;
+  // Content Manager sends edited JSON fields as serialized text. Normalize
+  // only the supplied map before validation and pass that same object to
+  // native persistence. Stored snapshots and individual values stay strict.
+  if (uid !== UIDS.definition && Object.hasOwn(data, 'attributes')) {
+    data.attributes = decodeAttributeMapInput(data.attributes);
+  }
   const candidate = { ...(uid === UIDS.definition ? { required: false } : {}), ...(current ?? {}), ...data };
   // Omitted names on incomplete native drafts are stored as null. Explicit
   // caller-supplied null still reaches validation and is rejected.

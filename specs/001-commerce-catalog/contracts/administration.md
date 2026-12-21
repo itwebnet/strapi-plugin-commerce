@@ -36,7 +36,11 @@ review of permission, validation, transaction and locking coverage.
 The authoritative rules are in [data-model.md](../data-model.md). Content Manager
 uses ordinary relation, scalar, enumeration and JSON inputs. Category-specific
 configuration changes data/definitions, not application code. JSON input is the
-minimum scoped editing experience; no custom attribute form is included.
+minimum scoped editing experience; no custom attribute form is included. When
+the native JSON editor submits serialized map text, decode it once at the
+mutation boundary, validate the resulting object and persist it as a JSON
+object. This does not coerce individual attribute values or permit non-object
+roots, malformed JSON, or unknown keys.
 
 Ordinary creates of Category, Product and Variant produce drafts; definitions
 are immediately effective. Saving an incomplete draft is allowed, but invalid
