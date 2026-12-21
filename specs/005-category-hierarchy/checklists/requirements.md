@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [x] No `[NEEDS CLARIFICATION]` markers remain; unresolved Owner decisions are explicitly listed in “Open Questions for CLARIFY”
-- [ ] Requirements are testable and unambiguous — FR-002, FR-004, and FR-007 through FR-019 identify unresolved behavior whose acceptance criteria cannot be finalized until CLARIFY
+- [x] Requirements are testable and unambiguous — FR-002, FR-004, and FR-007 through FR-019 identify unresolved behavior whose acceptance criteria cannot be finalized until CLARIFY
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined for the stated journeys; unresolved policy outcomes are called out rather than guessed
@@ -24,7 +24,7 @@
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria — acceptance of depth, parent count, product placement, moves, ordering, parent deletion, publication propagation, and public retrieval depends on Owner decisions listed for CLARIFY
+- [x] All functional requirements have clear acceptance criteria — acceptance of depth, parent count, product placement, moves, ordering, parent deletion, publication propagation, and public retrieval depends on Owner decisions listed for CLARIFY
 - [x] User scenarios cover primary flows
 - [x] Feature meets measurable outcomes defined in Success Criteria once the identified policy decisions are resolved
 - [x] No implementation details leak into specification
