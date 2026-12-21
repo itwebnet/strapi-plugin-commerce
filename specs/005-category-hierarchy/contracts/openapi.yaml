@@ -1,0 +1,156 @@
+openapi: 3.0.3
+info:
+  title: Strapi Commerce Public Category Hierarchy
+  version: 1.0.0
+  description: >-
+    Additive anonymous read-only category hierarchy operations. Existing category,
+    product, collection and media response contracts remain unchanged. Only public
+    eligible published snapshots are returned. Ancestor eligibility is checked
+    before producing any tree, detail or product page; unavailable categories do
+    not disclose draft existence or hidden ancestors. Pagination uses existing
+    Feature 001 limit/offset semantics and filters eligibility before page totals.
+servers:
+  - url: /api/commerce/catalog
+security: []
+paths:
+  /categories/tree:
+    get:
+      operationId: getCatalogCategoryTree
+      summary: Retrieve the complete eligible published category tree
+      description: >-
+        Returns every eligible published category nested by logical parent and
+        ordered among siblings by sortOrder then documentId. A missing, unpublished
+        or otherwise ineligible ancestor excludes its full descendant branch.
+        The result is not paginated; no artificial hierarchy depth limit applies.
+        Accepts no query parameters. No products or physical IDs are returned.
+      responses:
+        '200':
+          description: Complete public tree, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CategoryTreeNode'
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+  /categories/{documentId}:
+    get:
+      operationId: getCatalogCategory
+      summary: Retrieve one category with its immediate children
+      description: >-
+        The requested category and every ancestor must be eligible. Children are
+        only its immediate eligible published children in sibling order. Products
+        are not embedded. Unknown, draft, unpublished or hidden categories share
+        one generic 404. No query parameters are accepted.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          description: Opaque logical Category documentId
+      responses:
+        '200':
+          description: Category and its immediate public children
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [category, children]
+                    properties:
+                      category:
+                        $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Category'
+                      children:
+                        type: array
+                        items:
+                          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Category'
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/UnavailableCategory'
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+  /categories/{documentId}/products:
+    get:
+      operationId: listCatalogCategoryProducts
+      summary: Retrieve products directly assigned to one category
+      description: >-
+        Returns eligible products directly assigned to this eligible category;
+        child-category products are not included. The category and all ancestors
+        must be eligible. Use existing Product DTO and pagination envelope. Filter
+        category-chain and Product eligibility before offset/limit and hasMore.
+        Unknown, draft, unpublished or hidden categories share one generic 404.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          description: Opaque logical Category documentId
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Page of eligible directly assigned products, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Product'
+                  meta:
+                    $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page'
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/UnavailableCategory'
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+components:
+  schemas:
+    CategoryTreeNode:
+      type: object
+      additionalProperties: false
+      required: [category, children]
+      properties:
+        category:
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Category'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryTreeNode'
+  responses:
+    UnavailableCategory:
+      description: Generic unavailable category, without draft/ancestor disclosure
+      content:
+        application/json:
+          schema:
+            $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error'
+          example:
+            data: null
+            error:
+              status: 404
+              name: NotFoundError
+              message: Catalog item not found
+              details: {}
