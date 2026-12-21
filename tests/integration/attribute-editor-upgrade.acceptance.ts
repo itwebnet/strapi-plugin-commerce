@@ -3,6 +3,11 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { assertV1CopyAndRecovery, captureOwnerUpgradeBaseline, withOwnerStrapi } from './helpers/owner-host';
 import { UIDS } from '../../server/src/uids';
 
+// The old baseline is persisted as JSON: compare the same representation after upgrade.
+function serialized<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 /** Run after Owner has made a recoverable snapshot and separately captured the old installation. */
 export async function verifyFeature002Upgrade(): Promise<void> {
   const identity = assertV1CopyAndRecovery();
@@ -33,7 +38,7 @@ export async function verifyFeature002Upgrade(): Promise<void> {
     assert.equal(schema.allowedValues.required, false);
     for (const uid of [UIDS.category, UIDS.product, UIDS.variant, UIDS.definition]) {
       const oldSchema = before.schema[uid];
-      const newSchema = strapi.contentTypes[uid].attributes;
+      const newSchema = serialized(strapi.contentTypes[uid].attributes);
       const additions = Object.keys(newSchema).filter((key) => !Object.hasOwn(oldSchema, key));
       assert.deepEqual(additions.sort(), uid === UIDS.definition ? ['allowedValues', 'displayName'] : [], `unexpected schema additions for ${uid}`);
       for (const [field, oldDefinition] of Object.entries(oldSchema) as [string, Record<string, unknown>][]) {
@@ -44,7 +49,7 @@ export async function verifyFeature002Upgrade(): Promise<void> {
         }
       }
     }
-    const physical = await capturePhysicalState(strapi);
+    const physical = serialized(await capturePhysicalState(strapi));
     const previousPhysical = before.physical;
     assert.deepEqual(physical.names, previousPhysical.names, 'physical content/join table set changed');
     const definitionTable = physical.contentTables[UIDS.definition];
@@ -74,6 +79,9 @@ export async function verifyFeature002Upgrade(): Promise<void> {
       rows.map((row) => {
         const copy = { ...(row as Record<string, unknown>) };
         if (table === definitionTable) {
+          // Existing baseline rows lack these columns; actual upgraded rows must be null.
+          if (Object.hasOwn(copy, displayNameColumn)) assert.equal(copy[displayNameColumn], null);
+          if (Object.hasOwn(copy, allowedValuesColumn)) assert.equal(copy[allowedValuesColumn], null);
           delete copy[displayNameColumn];
           delete copy[allowedValuesColumn];
         }
@@ -93,7 +101,7 @@ export async function verifyFeature002Upgrade(): Promise<void> {
       for (const status of ['draft', 'published']) after[`${uid}:${status}`] = await strapi.documents(uid).findMany({ status, populate: '*' });
     }
     after[UIDS.definition] = await strapi.documents(UIDS.definition).findMany({ populate: '*' });
-    const legacy = (rows: any[]) => rows.map((row) => {
+    const legacy = (rows: any[]) => serialized(rows).map((row) => {
       const { displayName: _label, allowedValues: _list, ...prior } = row;
       return prior;
     }).sort((a, b) => String(a.documentId).localeCompare(String(b.documentId)));
@@ -112,7 +120,7 @@ export async function verifyFeature002Upgrade(): Promise<void> {
     }
     return physical;
   });
-  const secondStartup = await withOwnerStrapi(async (strapi) => capturePhysicalState(strapi));
+  const secondStartup = await withOwnerStrapi(async (strapi) => serialized(await capturePhysicalState(strapi)));
   assert.deepEqual(secondStartup, firstStartup, 'second native startup must be idempotent for physical schema and rows');
 }
 
