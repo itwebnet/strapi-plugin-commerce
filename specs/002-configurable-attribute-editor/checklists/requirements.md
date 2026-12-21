@@ -31,6 +31,6 @@
 
 ## Notes
 
-- The three open questions are deliberately retained for the next CLARIFY stage: configured choice lists and single/multiple selection; category and definition changes with existing values; characteristic display names.
+- The three open questions are deliberately retained for the next CLARIFY stage: configured choice lists and single/multiple selection; category and definition change conflict workflow within Feature 001 integrity rules; characteristic display names. Multiple selections that would change the scalar public contract require explicit Owner scope and compatibility approval.
 - Checklist items left incomplete require resolution in CLARIFY before `$speckit-plan`. No CLARIFY or PLAN work was performed in this Specify stage.
 - Feature 001 contracts, server validation, permission rules, and draft/publication semantics are treated as binding dependencies and must be preserved.
