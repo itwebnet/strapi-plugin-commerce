@@ -72,20 +72,31 @@ test('catalog failures use the native Strapi ValidationError constructor and ret
 test('the registered Document Service boundary guards every per-document native bulk publication call', async () => {
   let middleware: ((context: any, next: () => Promise<any>) => Promise<any>) | undefined;
   const validatedDrafts: string[] = [];
+  const publishedCategories = new Set<string>();
+  const categoryIds = ['cat-a', 'cat-b'];
   const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined,
     transaction: async (cb: any) => cb(trx) };
   const strapi: any = {
     db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
+    dirs: { app: { root: process.cwd() } },
     documents: Object.assign((uid: string) => ({
       findOne: async (params: any) => {
         if (uid === UIDS.category && params.status === 'draft') {
           validatedDrafts.push(params.documentId);
           return { documentId: params.documentId, name: params.documentId, attributes: {} };
         }
-        if (uid === UIDS.category && params.status === 'published') return { documentId: params.documentId, name: params.documentId, attributes: {}, publishedAt: 'now' };
+        if (uid === UIDS.category && params.status === 'published' && publishedCategories.has(params.documentId)) {
+          return { documentId: params.documentId, name: params.documentId, attributes: {}, publishedAt: 'now' };
+        }
         return null;
       },
-      findMany: async () => [],
+      findMany: async (params: any) => {
+        if (uid !== UIDS.category) return [];
+        return categoryIds
+          .filter((documentId) => params.status !== 'published' || publishedCategories.has(documentId))
+          .map((documentId) => ({ documentId, name: documentId, attributes: {},
+            ...(params.status === 'published' ? { publishedAt: 'now' } : {}) }));
+      },
     }), { use: (fn: any) => { middleware = fn; } }),
     contentTypes: {},
   };
@@ -95,6 +106,7 @@ test('the registered Document Service boundary guards every per-document native 
   for (const documentId of ['cat-a', 'cat-b']) {
     await middleware!({ uid: UIDS.category, action: 'publish', params: { documentId } }, async () => {
       nextCalls += 1;
+      publishedCategories.add(documentId);
       return { documentId };
     });
   }
