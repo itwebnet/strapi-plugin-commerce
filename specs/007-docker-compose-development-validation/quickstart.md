@@ -140,6 +140,12 @@ With both environments running, record `docker compose ... ps` output and confir
 - Static checks: both Compose files parsed as YAML; assertions confirmed project service sets, loopback ports, no PostgreSQL host ports, DEV-only rebuild watch, version pins, and distinct volume counts. `bash -n scripts/commerce-validate-update.sh`, `node --check services/strapi-host/validate-entrypoint.js`, and `git diff --check` passed. Host manifest/lock assertions confirmed Yalc is absent and pinned versions remain aligned; environment templates contain placeholders only.
 - Documentation checks: local Markdown links resolved and `requirements.md` remains 26/26 checked. No secrets, Docker/Compose commands, containers, Strapi, PostgreSQL, browser, or dynamic checks were run by Codex. T025 remains unexecuted for Owner after Architect review and exact-revision checks.
 
+## VALIDATE host admin dependency correction
+
+The Owner-reported VALIDATE admin build failure was caused by the Strapi host manifest not declaring two direct dependencies required by Strapi 5.67.0's admin peer contract. The existing host lockfile already resolved `react-router-dom` to `6.30.6` and `styled-components` to `6.7.0`; Strapi and `@strapi/admin` peer ranges are `^6.30.3` and `^6.0.0`, respectively. Added those exact existing versions to the host manifest and lockfile, without changing the root lockfile. Lockfile change is limited to root dependency declarations and npm's peer metadata flags; no package version or tarball resolution changed.
+
+Verification on Node.js `v22.23.4` / npm `10.9.9`: isolated `npm run test:unit` passed (121/121); `npm run typecheck` passed; static manifest/lock/peer-range check confirmed both exact pins and Strapi 5.67.0 compatibility; `git diff --check` passed. No Docker, Compose, Strapi, or runtime check was run. `npm audit fix` was not run. T025 remains open.
+
 ## Architect correction
 
 DEV now has a Strapi HTTP healthcheck. VALIDATE builds the complete candidate image from the approved committed tree and exact tarball before service replacement; admin output and installed dependencies remain in the image across down/up. No shared mutable dependency volume is used. Static correction only; repeat host unit/typecheck and source checks before Owner dynamic validation.
