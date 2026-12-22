@@ -49,3 +49,13 @@ test('rejects incomplete or inconsistent trees instead of treating them as candi
   assert.equal(isCategoryParentTree([{ documentId: 'root', name: 'Root', parentDocumentId: 'missing', published: true, children: [] }]), false);
   assert.equal(isCategoryParentTree([{ documentId: 'root', name: 'Root', parentDocumentId: null, published: true }]), false);
 });
+
+
+test('accepts unnamed draft nodes and preserves readable paths and exclusions', () => {
+  const unnamed: CategoryParentTreeNode[] = [{ documentId: 'draft', name: null, parentDocumentId: null, published: false, children: [{ documentId: 'child', name: 'Child', parentDocumentId: 'draft', published: false, children: [] }] }];
+  assert.equal(isCategoryParentTree(unnamed), true);
+  assert.deepEqual(buildCategoryParentOptions(unnamed).options, [{ documentId: 'draft', label: '(Untitled)' }, { documentId: 'child', label: '(Untitled) → Child' }]);
+  assert.deepEqual(buildCategoryParentOptions(unnamed, 'draft').options, []);
+  assert.equal(isCategoryParentTree([{ ...unnamed[0], name: 123 }]), false);
+  assert.equal(isCategoryParentTree([{ ...unnamed[0], name: undefined }]), false);
+});
