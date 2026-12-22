@@ -32,9 +32,9 @@ and [collection response schema](specs/003-product-collections/contracts/openapi
 
 ## Category hierarchy
 
-The Commerce Admin includes a Category Tree for arranging draft Category
-placement and sibling order. Category content and publication remain managed in
-the native Content Manager. Moving a category relocates its descendants without
+In **Content Manager → Category**, select **Manage hierarchy** to arrange draft
+Category placement and sibling order in a Strapi modal. Category creation,
+content and publication remain in the native Content Manager. Moving a category relocates its descendants without
 changing their individual publication state; publish each changed category
 explicitly to update its public snapshot.
 

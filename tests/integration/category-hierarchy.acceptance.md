@@ -6,13 +6,16 @@ Commerce DEV host, not ABS. Record the full tested SHA and host identity.
 
 ## Admin tree, permissions and lifecycle
 
-1. With an authorized Admin, open Commerce Category Tree. Verify the complete
-   tree shows category name, level, order and own publication state; expand and
-   collapse nested branches and follow a node link to native Category editing.
+1. With an authorized Admin, open Content Manager → Category → Manage hierarchy.
+   Verify the modal shows readable category names, levels, order and own publication
+   state; expand/collapse and follow a node link to native Category editing. Verify
+   no separate sidebar entry and no action on other content-type lists. A read-only
+   Category role must not drag; a role without read access must not see the action.
 2. Create root and nested categories in Content Manager. Reopen the tree and
    verify saved order. Move a root under another category and verify its
    descendants remain attached. Reorder siblings, then move across parents and
-   verify destination append behavior.
+   verify destination append behavior. Close after a placement, verify the native
+   list refreshes at the same URL, and reopen to confirm saved order.
 3. Attempt self-parent and descendant-parent cycles, a missing parent, and
    deletion of categories with children, assigned products or definitions.
    Each rejected operation must leave state unchanged.

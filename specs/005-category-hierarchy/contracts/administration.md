@@ -16,6 +16,13 @@
 
 `parentDocumentId` is required and may be `null`; omitted `beforeSiblingDocumentId` means append. If the parent is **changed**, `beforeSiblingDocumentId` MUST be omitted and the moved category appends to destination siblings. If the parent is **unchanged**, `beforeSiblingDocumentId` may position it before one sibling of the same parent; absent means append. Never accept physical row IDs, arbitrary rank arrays, publication flags or unknown write fields. A placement of a root is represented with `parentDocumentId: null`.
 
+The hierarchy editor is opened with **Manage hierarchy** in the native Category
+list (`listView.actions`), using a Strapi Design System modal. It is not a separate
+sidebar page. Native read permission gates its visibility and update permission
+gates dragging. Node links open the native Category editor. After any placement
+attempt, closing refreshes the native list at its existing URL (including list
+query parameters); closing without a placement does not reload the list.
+
 ## Authorization and consistency
 
 Both routes require native Admin authentication and Content Manager Category permissions. Read requires authorization to see every Category involved in the complete editable tree and the fields used for it; if the full readable set cannot be established, fail closed with a generic denial rather than silently presenting a reorderable partial tree or exposing hidden names, IDs, parenthood, counts or ranks. Native record conditions and field permissions are authoritative, including read access to any displayed status and draft values.

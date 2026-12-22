@@ -42,12 +42,13 @@ npm run unit:compile
 node --test \
   tests/unit/dist/tests/unit/category-hierarchy.test.js \
   tests/unit/dist/tests/unit/category-tree-admin.test.js \
-  tests/unit/dist/tests/unit/public-catalog.test.js
+  tests/unit/dist/tests/unit/public-catalog.test.js \
+  tests/unit/dist/tests/unit/category-hierarchy-navigation.test.js
 npm run typecheck
 git diff --check
 ```
 
-Inspect the command scripts and compiled test paths before use. The three
+Inspect the command scripts and compiled test paths before use. The four
 specified test files are isolated synthetic unit tests. Do not run aggregate
 `npm test`, `npm run test:unit`, `acceptance:compile`, build, DEV, database,
 container, Strapi lifecycle, HTTP, Admin UI or RBAC checks during IMPLEMENT.
@@ -72,8 +73,11 @@ exact-revision unit/source success.
 
 ### B. Admin hierarchy and native lifecycle
 
-1. In Commerce Category Tree, create roots and multiple nested levels; expand and
-   collapse branches; save and reopen. Confirm sibling order persists.
+1. Create synthetic categories in Content Manager → Category using native Create.
+   Open **Manage hierarchy** on the Category list; arrange roots and multiple
+   nested levels, expand/collapse, close and reopen. Confirm sibling order
+   persists, the list refreshes after placement, node links open native editing,
+   and the action appears neither on other content types nor as a sidebar item.
 2. Drag a category with descendants to another parent. Confirm the whole subtree
    moves, existing products/definitions remain attached, and the moved category
    is appended to the destination siblings. Manually reorder roots and children;

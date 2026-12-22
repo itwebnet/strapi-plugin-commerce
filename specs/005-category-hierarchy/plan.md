@@ -132,8 +132,12 @@ published snapshot directly or mutate child records as an implicit cascade.
 
 ### Embedded Admin tree and RBAC
 
-Add a Commerce Category Tree page to the existing Admin plugin entry. Use the
-approved controlled `@minoru/react-dnd-treeview` 3.5.4 component with manual
+The Owner-approved UX correction during VALIDATE (Issue #7, comment 7941058636)
+replaces the standalone Commerce menu page with a **Manage hierarchy** action in
+the native Category list via `listView.actions`. It opens a Strapi Design System
+modal. Native read permission gates the action and update permission gates drag;
+the server remains authoritative. Closing after an attempted placement refreshes
+the native list at its existing URL. Use the approved controlled `@minoru/react-dnd-treeview` 3.5.4 component with manual
 ordering. It displays publication status, expands/collapses branches, permits
 category and subtree drag/drop, and appends a moved item to the destination's
 sibling list. Structure saves update draft snapshots only. Publication remains
