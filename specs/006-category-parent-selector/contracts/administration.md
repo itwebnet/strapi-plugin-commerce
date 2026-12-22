@@ -12,6 +12,7 @@ The existing Category `parentDocumentId` field remains the sole parent value. Th
 - Selection writes the chosen logical `documentId`; clearing writes `null`.
 - Save, Publish, Unpublish, Discard and other document actions remain native Content Manager actions.
 - Do not send a category mutation from the selector component or write directly to storage.
+- While loading, denied, failed, or unable to resolve the current non-null parent, disable selection and clearing, show a generic unavailable state, and preserve the existing native form value exactly. Do not emit an onChange or substitute null/empty string because options are absent. Only explicit clearing on an available selector writes null. Do not expose protected identifiers or labels.
 
 ## Existing internal Admin read
 
