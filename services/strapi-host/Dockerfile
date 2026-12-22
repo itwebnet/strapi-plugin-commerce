@@ -34,7 +34,7 @@ COPY services/strapi-host/validate-entrypoint.js ./validate-entrypoint.js
 
 FROM commerce-host-base AS commerce-validate
 COPY commerce-validate-package.tgz /tmp/commerce-plugin.tgz
-RUN npm install --no-save --package-lock=false /tmp/commerce-plugin.tgz \
+RUN npm install --save --package-lock=false /tmp/commerce-plugin.tgz \
   && tar -xOzf /tmp/commerce-plugin.tgz package/package.json | cmp - node_modules/strapi-plugin-commerce/package.json \
   && for entry in dist/server/index.js dist/server/index.mjs dist/admin/index.js dist/admin/index.mjs; do tar -xOzf /tmp/commerce-plugin.tgz "package/$entry" | cmp - "node_modules/strapi-plugin-commerce/$entry" || exit 1; done \
   && APP_KEYS=build-only-a,build-only-b npm run build
@@ -44,7 +44,7 @@ CMD ["npm", "run", "develop"]
 FROM commerce-host-base AS commerce-host
 
 COPY --from=commerce-build /tmp/commerce-package/strapi-plugin-commerce-*.tgz /tmp/commerce-plugin.tgz
-RUN npm install --no-save --package-lock=false /tmp/commerce-plugin.tgz \
+RUN npm install --save --package-lock=false /tmp/commerce-plugin.tgz \
   && APP_KEYS=build-only-a,build-only-b npm run build
 
 EXPOSE 1337
