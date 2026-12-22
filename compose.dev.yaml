@@ -1,0 +1,51 @@
+services:
+  strapi:
+    image: commerce-strapi-dev:local
+    build:
+      context: .
+      dockerfile: services/strapi-host/Dockerfile
+    env_file:
+      - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/dev/compose.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 1337
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+    ports:
+      - 127.0.0.1:13477:1337
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - dev_uploads:/opt/commerce-host/public/uploads
+    develop:
+      watch:
+        - path: ./admin
+          action: rebuild
+        - path: ./server
+          action: rebuild
+        - path: ./package.json
+          action: rebuild
+        - path: ./package-lock.json
+          action: rebuild
+        - path: ./tsconfig.json
+          action: rebuild
+        - path: ./services/strapi-host
+          action: rebuild
+
+  postgres:
+    image: postgres:17.12-alpine3.24
+    restart: unless-stopped
+    env_file:
+      - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/dev/compose.env
+    volumes:
+      - dev_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  dev_postgres:
+  dev_uploads:

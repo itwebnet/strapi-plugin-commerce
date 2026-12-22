@@ -11,6 +11,19 @@ clean-host and Owner runtime validation.
 See [the catalog quickstart](specs/001-commerce-catalog/quickstart.md) for local
 installation, the public API contract, and guarded validation responsibilities.
 
+## Local Docker Compose development and validation
+
+Feature 007 provides separate DEV and VALIDATE Compose projects. DEV uses
+Compose Watch `action: rebuild` (Compose 2.22.0 or later) to build the Commerce
+package, install it into the Strapi host, build the admin, and then replace the
+Strapi service. Run Watch in a foreground terminal and stop it with Ctrl-C.
+VALIDATE accepts packages only through the explicit approved-SHA update command.
+Both projects use distinct databases, media volumes and loopback ports; local
+secrets stay outside Git. See the [Feature 007 operations and validation guide]
+(specs/007-docker-compose-development-validation/quickstart.md) for commands,
+stop/start behavior and validation ownership. Docker/runtime acceptance remains
+Owner-run after independent Architect review.
+
 The configurable attribute editor uses the standard Strapi Content Manager.
 Commerce collections open related entries on their own pages by default.
 On an existing installation, use **Configure the view → Relation open behavior

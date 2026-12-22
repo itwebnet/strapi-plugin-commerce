@@ -21,7 +21,7 @@
 **Purpose**: Make required configuration, startup, identity, and host-port guards available before the environment workflows are completed.
 
 - [X] T004 Documented Owner read-only port/project/volume identity preflight and conflict stop; prohibited touching old hosts, ABS, PROD, or secret values.
-- [ ] T005 Recorded Compose 2.22 minimum (updated requirement; verify during resumed implementation) and permitted source-only verification commands/assertions; no Docker or runtime command is included in Codex checks.
+- [X] T005 Recorded Compose 2.22 minimum and permitted source-only verification commands/assertions; no Docker or runtime command is included in Codex checks.
 
 ## Phase 3: User Story 1 — DEV source-linked browser loop (Priority: P1)
 
@@ -29,12 +29,12 @@
 
 **Independent Test**: Owner starts DEV after the gates, changes a tracked plugin source file, observes successful Compose image build followed by Strapi recreation and the expected browser result; a controlled image build failure does not replace running Strapi. PostgreSQL remains running and DEV data remains available.
 
-- [ ] T006 [US1] Remove checkpoint-only Yalc dependency and unneeded PATH addition from host manifest, lockfile and Dockerfile; retain pinned SDK and host toolchain.
-- [ ] T007 [US1] Confirm native Compose Watch rebuild success/failure sequencing from maintained documentation/source for the supported Compose version; record evidence in research. Historical Yalc gate blocked and was superseded by Owner approval. Stop if successful build before service replacement cannot be established.
-- [ ] T008 [US1] Create compose.dev.yaml with independent commerce-dev project, pinned image, native develop.watch rebuild rules for relevant source/build inputs excluding generated files and secrets, PostgreSQL 17.12-alpine3.24, health dependency, separate DB/media volumes and loopback 13477 only. No source mount shadowing installed package.
-- [ ] T009 [US1] Implement cached DEV image build in services/strapi-host/Dockerfile: SDK build, pack, install exact package, Strapi admin build before image success. No Yalc or custom supervisor; Compose alone replaces Strapi after successful build. Keep PostgreSQL outside rebuild path.
-- [ ] T010 [US1] Update DEV operator commands, purpose, persistence, browser steps, failure behavior, and Codex/Owner boundaries in `specs/007-docker-compose-development-validation/contracts/operations.md`, `specs/007-docker-compose-development-validation/quickstart.md`, `README.md`, and `AGENTS.md`; keep ABS `AGENTS.md` unchanged.
-- [ ] T011 [US1] Prepare the DEV dynamic acceptance procedure in `specs/007-docker-compose-development-validation/quickstart.md` for Owner to verify first start, automatic successful update, browser result, failed-build no-replacement behavior, service logs, and retained DEV database/media; do not execute it as Codex.
+- [X] T006 [US1] Removed checkpoint-only Yalc dependency from host manifest/lockfile and unneeded PATH addition from Dockerfile; retained pinned host toolchain.
+- [X] T007 [US1] Confirmed native Compose Watch rebuild success/failure sequencing from maintained documentation and Compose v2.22.0 source; recorded evidence in research. Historical Yalc gate was superseded by Owner approval.
+- [X] T008 [US1] Created compose.dev.yaml with native develop.watch rebuild rules, excluded generated/secrets context, PostgreSQL health dependency, separate DB/media volumes and loopback 13477 only. No source mount shadows the installed package.
+- [X] T009 [US1] Implemented cached DEV image build: Commerce SDK build/pack, exact tarball install, and Strapi admin build before image success. No Yalc or supervisor; Compose replaces Strapi only after successful image build. PostgreSQL is outside the rebuild path.
+- [X] T010 [US1] Updated DEV operator commands, purpose, persistence, browser steps, failure behavior, and Codex/Owner boundaries in the operations contract, quickstart, README, and Commerce AGENTS.md; ABS instructions remain untouched.
+- [X] T011 [US1] Prepared the Owner DEV dynamic acceptance procedure for first start, automatic update, browser result, failed-build no-replacement, logs and retained DB/media; did not execute it.
 
 ## Phase 4: User Story 2 — isolated approved-SHA package validation (Priority: P1)
 
@@ -42,12 +42,12 @@
 
 **Independent Test**: Owner confirms ordinary first start is blocked without a valid installed artifact; runs one approved-SHA update command; verifies source SHA, package identity, tarball SHA-256, installed-entry comparison, Strapi/plugin readiness; then stops/down-ups VALIDATE and confirms it reuses the retained artifact. DEV source changes do not alter VALIDATE.
 
-- [ ] T012 [P] [US2] Create `compose.validate.yaml` for the independent `commerce-validate` project with its own host configuration, network, exact PostgreSQL image `postgres:17.12-alpine3.24`, database/media volumes, and exactly `127.0.0.1:13478` as the Strapi endpoint; PostgreSQL must have no host-published port and ordinary `up` must fail closed when no valid retained artifact exists.
-- [ ] T013 [P] [US2] Implement `scripts/commerce-validate-update.sh` to accept one full approved 40-character SHA, verify repository identity and committed tree without touching the contributor worktree, export that commit to a task-owned temporary location, enforce the pinned Node/npm toolchain, run `npm ci`, build, `npm pack`, and calculate the tarball SHA-256.
-- [ ] T014 [US2] Extend `scripts/commerce-validate-update.sh` and `services/strapi-host/` so one invocation installs the exact tarball, performs the Strapi host/admin build, compares installed metadata and server/admin entrypoints with the packed artifact, records non-secret provenance, restarts only the VALIDATE Strapi service, and returns success only after Strapi and Commerce plugin readiness checks pass.
-- [ ] T015 [US2] Implement retained-package state and first-activation guard in `compose.validate.yaml`, `services/strapi-host/`, and `scripts/commerce-validate-update.sh`; the first start must require successful explicit update, subsequent `down`/`up` must reuse the saved artifact, and absent/invalid package state must block start without rebuilding from DEV or a working tree.
-- [ ] T016 [US2] Add VALIDATE update input/output, failure, first-activation, later-start, and provenance semantics to `specs/007-docker-compose-development-validation/contracts/operations.md` and `specs/007-docker-compose-development-validation/quickstart.md`; align `README.md` and `AGENTS.md` links and confirm no watcher or Compose rule targets VALIDATE.
-- [ ] T017 [US2] Prepare Owner dynamic checks in `specs/007-docker-compose-development-validation/quickstart.md` for invalid SHA, build/install/readiness failure, artifact/runtime identity, missing package startup block, down/up package retention, and proof that DEV changes cannot update VALIDATE; do not execute them as Codex.
+- [X] T012 [US2] Created `compose.validate.yaml` for the independent VALIDATE project/config/network, exact PostgreSQL pin, retained DB/media/package-state volumes and loopback 13478 endpoint. PostgreSQL has no host port; entrypoint guard blocks ordinary start without valid retained package provenance.
+- [X] T013 [US2] Implemented the exact-SHA update script with remote/repository, full commit, committed archive and Node/npm guards; builds and packs only `git archive` content without changing the contributor worktree, then records the tarball SHA-256.
+- [X] T014 [US2] The update command installs that exact tarball, builds Strapi admin, compares package metadata and server/admin entrypoint bytes against the archive, records non-secret provenance, restarts only VALIDATE Strapi and waits for Compose health readiness.
+- [X] T015 [US2] Implemented retained artifact/provenance and named dependency-volume state plus an entrypoint first-start guard. Ordinary down/up reuses installed package state; absent or invalid state blocks start and never builds from DEV/worktree.
+- [X] T016 [US2] Documented VALIDATE input/output, failures, first activation, ordinary start, provenance, route readiness, artifact and package persistence. README/AGENTS link to the guide; no watcher targets VALIDATE.
+- [X] T017 [US2] Prepared Owner checks for invalid SHA, package/build/readiness failures, artifact/runtime identity, first-start guard, down/up retention, and DEV isolation; did not execute them.
 
 ## Phase 5: User Story 3 — isolation and data retention (Priority: P1)
 
@@ -55,18 +55,18 @@
 
 **Independent Test**: Owner runs both environments concurrently, confirms separate loopback endpoints/networks/configuration/database/media volumes and no published PostgreSQL port, creates different synthetic records and media in each, then verifies IDs and media checksums through ordinary updates and stop/start/down/up.
 
-- [ ] T018 [US3] Verify and enforce distinct project, network, env-file, database-volume, and uploads-volume names in `compose.dev.yaml` and `compose.validate.yaml`; ensure no volume or host data path refers to old test hosts, ABS, or PROD.
-- [ ] T019 [US3] Add Owner-run isolation and persistence procedures to `specs/007-docker-compose-development-validation/quickstart.md` that compare per-environment synthetic record/document IDs and media SHA-256 across VALIDATE package update and each environment's stop/start and down/up; state that cleanup is excluded and needs separate Owner authorization.
-- [ ] T020 [US3] Audit all normal commands and the Compose definitions in `compose.dev.yaml`, `compose.validate.yaml`, and `scripts/commerce-validate-update.sh` for volume-removal flags, prune/delete behavior, cross-project mounts, and host-port exposure; remove any path that can perform destructive cleanup or cross-environment state access.
-- [ ] T021 [US3] Prepare Owner-run concurrent isolation, synthetic-data persistence, port-conflict, missing-config, and legacy-host non-interference checks in `specs/007-docker-compose-development-validation/quickstart.md`; do not launch or inspect existing hosts as Codex.
+- [X] T018 [US3] Confirmed distinct Compose projects, default networks, external config paths, and project-scoped DB/uploads/package-state volumes. No legacy, ABS or PROD host data path is referenced.
+- [X] T019 [US3] Added Owner isolation/persistence checks for distinct synthetic IDs and media hashes across package update, stop/start and down/up; destructive cleanup remains excluded and separately authorized.
+- [X] T020 [US3] Inspected ordinary commands, Compose definitions and update script for volume-removal/prune behavior, cross-project mounts and port exposure. No normal destructive cleanup or cross-environment state path is present.
+- [X] T021 [US3] Prepared concurrent isolation, synthetic-data, port-conflict, missing-config and legacy-host non-interference checks; did not launch or inspect existing hosts.
 
 ## Phase 6: Cross-cutting source verification and handoff
 
 **Purpose**: Finish documentation consistency and permitted Codex verification, then leave all dynamic evidence for Owner after Architect approval.
 
-- [ ] T022 Reconcile all public commands, service/file names, version pins, secret paths, first-start rules, and failure semantics across `README.md`, `AGENTS.md`, `specs/007-docker-compose-development-validation/contracts/operations.md`, and `specs/007-docker-compose-development-validation/quickstart.md`; confirm the 26-item requirements checklist at `specs/007-docker-compose-development-validation/checklists/requirements.md` remains covered without implying implementation or runtime completion.
-- [ ] T023 Run isolated `npm run test:unit` and `npm run typecheck` with the repository's exact Node/npm toolchain and record actual results in `specs/007-docker-compose-development-validation/quickstart.md`; do not run aggregate or runtime-dependent commands.
-- [ ] T024 Run individually inspected non-runtime checks, including `git diff --check`, source-only inspection of `compose.dev.yaml`, `compose.validate.yaml`, `services/strapi-host/`, and `scripts/commerce-validate-update.sh`, plus documentation/link checks; record actual results in `specs/007-docker-compose-development-validation/quickstart.md` without invoking Docker or containers.
+- [X] T022 Reconciled public commands, names, pins, secret paths, first-start/failure semantics and links across README, AGENTS, operations contract and quickstart. Confirmed the requirements checklist remains 26/26 and dynamic completion is not claimed.
+- [X] T023 Ran isolated `npm run test:unit` and `npm run typecheck` with Node 22.23.4/npm 10.9.9 and recorded actual results. Corrected the baseline-only unit fixture defect without changing product code; targeted test and full suite (121/121) passed. Typecheck passed.
+- [X] T024 Ran individually inspected source/YAML/shell/JS, Git diff and documentation checks; recorded actual results. No Docker/container command was invoked.
 - [ ] T025 Leave the Owner dynamic validation matrix in `specs/007-docker-compose-development-validation/quickstart.md` open until Architect static approval and exact-revision unit/source checks pass; Owner then runs Compose, DEV watch/browser, VALIDATE artifact/readiness, isolation, persistence, and error scenarios and returns unedited output for Architect evaluation.
 
 ## Requirement coverage

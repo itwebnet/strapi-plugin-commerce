@@ -1,0 +1,53 @@
+services:
+  strapi:
+    image: commerce-strapi-validate:local
+    build:
+      context: .
+      dockerfile: services/strapi-host/Dockerfile
+      target: commerce-host-base
+    entrypoint: [node, /opt/commerce-host/validate-entrypoint.js]
+    env_file:
+      - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/compose.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 1337
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+    ports:
+      - 127.0.0.1:13478:1337
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - validate_node_modules:/opt/commerce-host/node_modules
+      - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/artifacts:/opt/commerce-artifacts:ro
+      - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/provenance:/opt/commerce-provenance
+      - validate_uploads:/opt/commerce-host/public/uploads
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:1337/_health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  postgres:
+    image: postgres:17.12-alpine3.24
+    restart: unless-stopped
+    env_file:
+      - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/compose.env
+    volumes:
+      - validate_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  validate_node_modules:
+  validate_postgres:
+  validate_uploads:

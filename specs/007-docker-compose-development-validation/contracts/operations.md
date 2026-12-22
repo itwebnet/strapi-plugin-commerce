@@ -1,10 +1,10 @@
 # Feature 007 Environment Operations Contract
 
-**Status**: PLAN proposal, pending Architect review.
+**Status**: IMPLEMENT artifact, pending independent Architect review.
 
 ## Public operator commands
 
-Commands below assume the feature's root Compose files and owner-only external environment files have been added during IMPLEMENT. They are documentation contracts, not commands run during PLAN.
+Commands below describe the implemented root Compose files and owner-only external environment files. Dynamic execution remains an Owner responsibility after Architect review.
 
 | Operation | DEV | VALIDATE | Expected result |
 |---|---|---|---|
@@ -19,6 +19,8 @@ Commands below assume the feature's root Compose files and owner-only external e
 
 The exact internal container paths and service names are implementation details, but the public command surface and semantics above are binding. If implementation changes the names, it must update this contract, `quickstart.md`, README and AGENTS references consistently.
 
+Compose 2.22.0 or later is required. DEV image layers cache host and Commerce dependency installation before source copies. Native Compose Watch watches Commerce and host build inputs and uses `action: rebuild`; `.dockerignore` excludes generated output, dependencies, tests/spec artifacts and secret files. The Commerce package is built and packed, installed into the Strapi host, and the Strapi admin is built as part of the DEV image build. Watch must run in a foreground terminal and is stopped with Ctrl-C. It does not target VALIDATE.
+
 ## VALIDATE update input and output
 
 **Input**: Exactly one full 40-character approved Commerce Git commit SHA. Approval is supplied by the Architect/Owner gate, not inferred from a branch tip or working tree. The script confirms the commit exists in the authorized Commerce repository and packages only tracked content from that commit.
@@ -30,7 +32,7 @@ The exact internal container paths and service names are implementation details,
 - npm tarball SHA-256;
 - installed package metadata/entrypoint comparison against that tarball;
 - Strapi version;
-- readiness and Commerce plugin-route check outcomes.
+- Strapi health/readiness and the `GET /api/commerce/catalog/categories` Commerce route check outcomes.
 
 **Exit/error contract**:
 
@@ -40,7 +42,7 @@ The exact internal container paths and service names are implementation details,
 
 The script must not checkout/reset/rebase/stash the contributor's current worktree, alter the approved remote, modify files outside task-owned temporary/artifact locations, start DEV, or perform destructive cleanup. A cleanup operation is not part of this command.
 
-Ordinary VALIDATE start must fail if no valid retained installed artifact exists; first activation uses the explicit approved-SHA update. The installed artifact must survive down/up without rebuilding from the working tree.
+Ordinary VALIDATE start must fail if no valid retained installed artifact/provenance exists; first activation uses the explicit approved-SHA update. The artifact and provenance are retained under the external VALIDATE state path, and the installed host dependencies/package are retained in a VALIDATE-only named volume. They survive down/up without rebuilding from the working tree.
 
 DEV watch is active only while the native watch process runs. Stop watch with Ctrl-C before ordinary stop/down. No Yalc or custom supervisor.
 

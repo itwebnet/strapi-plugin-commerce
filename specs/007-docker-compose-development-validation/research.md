@@ -87,3 +87,15 @@ Two Compose files/project names, each with a Strapi service and PostgreSQL servi
 ## Owner-approved architecture correction (2026-12-22)
 
 At checkpoint `37c26a21bb58b52782312d898de906ab110163a0`, T007 blocked the original design. Owner approved native Compose Watch `rebuild` instead, accepting slower rebuilds to eliminate Yalc and custom supervision. The image build must complete SDK build, pack, host installation and admin build before Compose replaces DEV Strapi. Watch source/build inputs only; no generated output or secret paths. Start DEV with `up --build -d --wait`, then keep native `watch` running in a foreground terminal. Remove the checkpoint-only Yalc dependency and PATH addition if no longer needed. PostgreSQL, volumes, VALIDATE and all validation gates are unchanged. Source-level confirmation of the native rebuild failure boundary is required before proceeding; runtime proof remains Owner-owned.
+
+### Current T007 gate: Compose Watch rebuild sequencing (Compose 2.22.0)
+
+The Owner-approved design uses the native `develop.watch` action `rebuild`, whose minimum supported Compose release is 2.22.0. Checked the maintained [Compose Watch documentation](https://docs.docker.com/compose/how-tos/file-watch/) and [Compose Develop specification](https://docs.docker.com/reference/compose-file/develop/): `rebuild` builds a new image and replaces/recreates the running service; its documented behavior is equivalent to `docker compose up --build <service>`.
+
+Inspected the tagged Compose v2.22.0 sources (static source review only):
+
+- [`handleWatchBatch`](https://github.com/docker/compose/blob/v2.22.0/pkg/compose/watch.go#L1866-L1900) handles a rebuild event by calling `Up` with build enabled. The watch loop reports an application-start failure if that operation returns an error.
+- [`Up`](https://github.com/docker/compose/blob/v2.22.0/pkg/compose/up.go#L494-L507) calls `create` and returns immediately on error; `start` is reached only after successful creation.
+- [`create`](https://github.com/docker/compose/blob/v2.22.0/pkg/compose/create.go#L2271-L2295) calls `ensureImagesExists` and returns on error. The convergence/apply path that creates/replaces containers is reached only after image preparation succeeds ([later in create](https://github.com/docker/compose/blob/v2.22.0/pkg/compose/create.go#L2349-L2360)).
+
+**Gate result: PASS for the required ordering.** Source confirms a failed image build returns before container convergence/replacement, and a successful build is a prerequisite to the replacement path. This establishes build-success ordering only. It does not guarantee that later container recreation, start, or application readiness succeeds; those outcomes remain Owner runtime validation under T025. No Compose or runtime command was executed by Codex. The original SDK/Yalc investigation above remains historical evidence for why the prior architecture was rejected.

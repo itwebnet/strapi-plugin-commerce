@@ -1,10 +1,10 @@
 # Feature 007 Operations and Owner Validation Guide
 
-**Status**: IMPLEMENT checkpoint T007 resolved by Owner-approved architecture correction; implementation remains pending. T001–T006 prerequisite work is complete. No Compose, Strapi, database, integration, E2E, or runtime check was run by Codex. The Owner dynamic validation matrix below remains open.
+**Status**: T001–T024 source work is complete and delivered for independent Architect review. T025 remains open for Owner after Architect review and successful exact-revision unit/source verification. The baseline unit fixture defect is corrected; all 121 isolated unit tests and typecheck pass. No Compose, Strapi, database, integration, E2E, or runtime check was run by Codex.
 
 ## Purpose and responsibilities
 
-- **DEV**: local, source-linked Commerce development. SDK rebuild/link and Strapi update happen automatically; contributors inspect changes in the browser. Unit tests and typecheck are separate commands.
+- **DEV**: local Commerce development. Compose Watch rebuilds the Commerce package and Strapi image before replacing Strapi; contributors inspect changes in the browser. Unit tests and typecheck are separate commands.
 - **VALIDATE**: isolated Strapi host for an npm package built from one approved full source SHA. It updates only through one explicit command.
 - **Codex**: prepare Compose/host/scripts/tests and execute only isolated unit tests plus individually inspected non-runtime source checks during IMPLEMENT. Codex does not run containers or dynamic acceptance checks.
 - **Architect**: review the exact remote PLAN/IMPLEMENT revisions statically; provide the full implementation SHA authorized for later package validation; do not claim runtime proof from static review.
@@ -12,7 +12,7 @@
 
 ## One-time safe prerequisites
 
-1. Use the project toolchain: Node.js `22.23.4` from `.nvmrc` and npm `10.9.9` in the host image. Use Docker Compose 2.22 or later for the documented `up --wait` readiness operation.
+1. Use the project toolchain: Node.js `22.23.4` from `.nvmrc` and npm `10.9.9` in the host image. Docker Compose `2.22.0` or later is required for native Compose Watch `action: rebuild` and the documented `up --wait` readiness operation.
 2. Before starting either new project, perform only a read-only inventory of currently running Compose projects/containers and listening host ports. Do not stop or reconfigure any old manual Strapi/PostgreSQL host. If `13477` or `13478` is occupied, do not start; ask the Owner to resolve the port assignment.
 3. Provision separate owner-only config files outside Git:
 
@@ -28,13 +28,13 @@ Before startup, inspect only whether `127.0.0.1:13477` or `127.0.0.1:13478` is o
 
 The following are permitted for Codex on the host after implementation: `npm run test:unit`, `npm run typecheck`, `git diff --check`, and individually inspected static/document checks. Expected source assertions include exact Node/npm/Strapi/React/PostgreSQL pins; separate external DEV/VALIDATE env paths; loopback-only ports; independent project/network/database/media names; no PostgreSQL host port; no destructive volume flags; and the exact-SHA-only VALIDATE update path. These checks must read source or run isolated unit tests only. Do not invoke Docker/Compose, containers, Strapi, PostgreSQL, package/runtime acceptance, browser checks, or aggregate scripts that could invoke those operations.
 
-## T007 IMPLEMENT gate and current checkpoint
+## T007 source gate result
 
-The exact-source review is recorded in [`research.md`](./research.md#t007-gate-exact-sdk-and-yalc-completion-signal). SDK `watch:link` exposes only a nodemon `restart` event before `yalc push --changed` runs. Yalc 1.0.0-pre.53 can exit 0 when `--changed` skips publishing identical content, so CLI success alone does not confirm that a package was published. No DEV supervisor or Compose definition was implemented. Implementation stopped here; T008 onward were not started. Owner subsequently approved Compose Watch rebuild instead of Yalc/supervisor; see research decision. Resume only after corrected plan/tasks review.
+The current native rebuild evidence and result are recorded in [`research.md`](./research.md#current-t007-gate-compose-watch-rebuild-sequencing-compose-2220). Compose v2.22.0 source confirms image preparation completes before container convergence/replacement, and a build error returns before that path. This proves the build failure boundary only; successful container start/readiness remains Owner validation. The earlier SDK/Yalc publication-signal finding remains in research as historical rationale for the Owner-approved architecture change.
 
 Prerequisite evidence: under Node `v22.23.4` / npm `10.9.9`, host lockfile generation completed and `npm ci --no-audit --no-fund` completed (“added 1474 packages”). The root Commerce `package-lock.json` was not changed. npm reported deprecated transitive dependencies including `@koa/router@12.0.2`; this is recorded as install output, not treated as a feature requirement change. No Docker or service was invoked.
 
-Checkpoint checks: `git diff --check` passed; a static manifest/lock assertion confirmed the SDK/TypeScript root pins and Strapi/React/Yalc host pins align, and both environment templates contain only non-secret placeholders. `npm run test:unit` and `npm run typecheck` were not run because T007 requires stopping IMPLEMENT for Architect Review before later tasks. No Docker, Compose, Strapi, PostgreSQL, integration, E2E, browser, or runtime check was run.
+Prior checkpoint evidence: `git diff --check` passed; a static manifest/lock assertion confirmed the SDK/TypeScript root pins and Strapi/React/Yalc host pins aligned, and both environment templates contained only non-secret placeholders. Yalc is now removed from the host manifest/lock.
 
 ## Start both environments
 
@@ -77,9 +77,13 @@ npm run test:unit
 npm run typecheck
 ```
 
-Codex executes permitted isolated unit/source checks on the host with the pinned Node/npm toolchain during IMPLEMENT, without containers. Owner may repeat these checks for exact-revision proof. Owner performs dynamic browser and Strapi checks only after the applicable static gate. The paths/service names are proposed and must be reconciled with the final implementation before this guide is accepted.
+Codex executes permitted isolated unit/source checks on the host with the pinned Node/npm toolchain during IMPLEMENT, without containers. Owner may repeat these checks for exact-revision proof. Owner performs dynamic browser and Strapi checks only after the applicable static gate. The concrete file/service names are in the Compose files and the commands above.
 
-## Update VALIDATE from an approved SHA
+## DEV Owner acceptance (T011)
+
+After Architect static approval and exact-revision unit/source checks, Owner starts DEV with the command above and confirms `up --wait` reports readiness. In a separate foreground terminal, Owner runs the `watch` command above and keeps it active. Make a controlled tracked Commerce backend change and an admin change; observe a complete image build before Strapi replacement and verify each expected result in the browser. Confirm PostgreSQL remains healthy and a synthetic record plus media file survive the update. In a disposable local change, introduce a controlled build failure and confirm the existing Strapi container is not replaced; restore only that controlled edit. Capture Compose version, build/recreate ordering, relevant non-secret logs and browser result. Stop Watch with Ctrl-C before ordinary `stop`/`down`. This scenario is pending and must not be run by Codex.
+
+## Update VALIDATE from an approved SHA (T016)
 
 Use the full implementation SHA explicitly supplied by the Architect after static review and Owner approval. Never substitute the PLAN SHA, a moving branch name, or uncommitted local changes.
 
@@ -87,17 +91,23 @@ Use the full implementation SHA explicitly supplied by the Architect after stati
 ./scripts/commerce-validate-update.sh <full-approved-sha>
 ```
 
-One successful command must:
+The first activation must use this command; ordinary Compose start fails closed until an installed package and matching non-secret provenance exist. The command keeps each tarball under the external VALIDATE artifacts directory and installed dependencies in the separate `validate_node_modules` named volume. One successful command must:
 
 1. verify repository identity, authorized remote, full SHA and committed tree;
 2. build and pack `strapi-plugin-commerce` from that commit with the pinned Node/npm lockfile, without using the contributor's current working tree;
 3. report source SHA, package name/version and tarball SHA-256;
 4. install that exact tarball into the separate VALIDATE Strapi host and perform the host/admin build needed to load it;
 5. compare installed package metadata and server/admin entrypoints with the guarded tarball;
-6. recreate/restart only the VALIDATE Strapi service (not its database/media volumes), wait for readiness, and check that the Commerce route is registered;
+6. recreate/restart only the VALIDATE Strapi service (not its database/media volumes), wait for the Compose Strapi healthcheck, and require `GET /api/commerce/catalog/categories` to return HTTP 200;
 7. return success only if each identity and readiness check passes.
 
 Failure returns nonzero, records a non-secret failure summary, preserves DB/media data and never reports successful validation. It may leave Strapi unavailable until the failure is corrected/retried. It must not change DEV or stop old hosts.
+
+Subsequent start uses the ordinary VALIDATE `up --detach --wait` command above. Its entrypoint checks the retained installed package metadata against the source SHA, package version and digest provenance before launching Strapi. No VALIDATE Watch rule exists.
+
+## VALIDATE Owner acceptance (T017)
+
+After the applicable Architect and exact-revision unit/source gates, Owner checks that ordinary first start is rejected before a package update, then runs the command with the Architect-approved full SHA. Confirm the printed SHA/name/version/tarball digest against the external artifact and provenance record, successful metadata plus all four packed server/admin entrypoint byte comparisons, Strapi health, and the Commerce categories route HTTP 200. Try an invalid/nonexistent SHA in a controlled attempt and confirm failure without a successful provenance update. Stop/down/up VALIDATE and confirm the same installed package SHA/version starts from retained state. Change DEV source and confirm VALIDATE's provenance is unchanged until another explicit update. If a simulated post-install failure is needed, use disposable state; preserve the real DB and uploads volumes. Return actual unedited output to Architect. Codex does not run these checks.
 
 ## Owner-run dynamic acceptance scenarios
 
@@ -112,3 +122,20 @@ Run only against the exact approved implementation SHA after Architect static ap
 7. **Legacy host transition**: verify no old host/process/volume/data path was adopted or altered. If a port conflict appears, stop and return it to Owner; do not stop the old host.
 
 Owner returns actual command output and environment/source identities to Architect. Codex does not execute these dynamic checks.
+
+## Owner isolation and retention procedure (T019, T021)
+
+With both environments running, record `docker compose ... ps` output and confirm DEV is reachable only at `127.0.0.1:13477`, VALIDATE only at `127.0.0.1:13478`, and neither PostgreSQL service publishes a host port. Compare project names, generated networks, environment files, and all four DB/uploads volume identities. Create distinct synthetic records and media in each environment; record stable document IDs and each file's SHA-256. Perform a VALIDATE package update, then separately stop/start and down/up each project, and confirm the same record IDs and exact media hashes in the originating environment. Inspect source commands for volume removal/prune flags; do not execute cleanup. For a missing secret file or occupied port, verify startup fails and stop before changing the configuration or any old host. Confirm no mount references a legacy test host, ABS or PROD path. Return actual outputs to Architect; Codex does not start or inspect existing hosts.
+
+## IMPLEMENT source-check results and unit fixture correction (T023–T024)
+
+- Toolchain: Node.js `v22.23.4`, npm `10.9.9` (NVM loaded from `/home/red/.nvm/nvm.sh` because interactive `nvm` was not on the command PATH).
+- Root cause: the boundary test cast its Strapi fixture to `any` while omitting the required `dirs.app.root` used by `validateGraphAfter`. Its publication callback also did not model the Document Service state transition and its `findMany` returned no published categories, so the intended post-publication graph validation failed first and the missing fixture directory masked that validation error with a TypeError.
+- Baseline evidence: the named test failed with the same TypeError and stack on a temporary `git archive` of approved starting SHA `e217090cb848d3755d4be518e95111596d2056cc`. The temporary tree was removed automatically. The defect therefore predates Feature 007.
+- Correction: only `tests/unit/catalog-integrity.test.ts` changed for the test fix. The fixture now supplies `dirs.app.root`, tracks published category IDs, reflects them in `findOne`/`findMany`, and models publication inside `next()`. Assertions were retained. No product source or behavior changed.
+- Targeted unit test: passed (1 test, 0 failures).
+- `npm run test:unit`: passed (121 tests, 0 failures; Node.js `v22.23.4`, npm `10.9.9`).
+- `npm run typecheck`: passed (Node.js `v22.23.4`, npm `10.9.9`).
+- `git diff --check`: passed after the fixture and documentation edits.
+- Static checks: both Compose files parsed as YAML; assertions confirmed project service sets, loopback ports, no PostgreSQL host ports, DEV-only rebuild watch, version pins, and distinct volume counts. `bash -n scripts/commerce-validate-update.sh`, `node --check services/strapi-host/validate-entrypoint.js`, and `git diff --check` passed. Host manifest/lock assertions confirmed Yalc is absent and pinned versions remain aligned; environment templates contain placeholders only.
+- Documentation checks: local Markdown links resolved and `requirements.md` remains 26/26 checked. No secrets, Docker/Compose commands, containers, Strapi, PostgreSQL, browser, or dynamic checks were run by Codex. T025 remains unexecuted for Owner after Architect review and exact-revision checks.
