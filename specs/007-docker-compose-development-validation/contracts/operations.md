@@ -8,14 +8,14 @@ Commands below assume the feature's root Compose files and owner-only external e
 
 | Operation | DEV | VALIDATE | Expected result |
 |---|---|---|---|
-| Start and wait for readiness | `docker compose --project-name commerce-dev --file compose.dev.yaml up --detach --wait` | `docker compose --project-name commerce-validate --file compose.validate.yaml up --detach --wait` | Required services run/healthy; command fails on timeout or unhealthy service. Host endpoints remain loopback-only. |
+| Start and wait for readiness | `docker compose --project-name commerce-dev --file compose.dev.yaml up --detach --wait` | First activation: `./scripts/commerce-validate-update.sh <full-approved-sha>`; subsequent start: `docker compose --project-name commerce-validate --file compose.validate.yaml up --detach --wait` (requires retained successfully installed artifact) | Required services run/healthy; command fails on timeout or unhealthy service. Host endpoints remain loopback-only. |
 | Stop, retain data | `docker compose --project-name commerce-dev --file compose.dev.yaml stop` | `docker compose --project-name commerce-validate --file compose.validate.yaml stop` | Containers stop; database and uploads volumes remain. |
 | Remove containers/network, retain data | `docker compose --project-name commerce-dev --file compose.dev.yaml down` | `docker compose --project-name commerce-validate --file compose.validate.yaml down` | Project containers/networks are removed; named volumes remain. |
 | Status | `docker compose --project-name commerce-dev --file compose.dev.yaml ps` | `docker compose --project-name commerce-validate --file compose.validate.yaml ps` | Service state and health are visible. |
 | Follow Strapi logs | `docker compose --project-name commerce-dev --file compose.dev.yaml logs --follow --tail=100 strapi` | `docker compose --project-name commerce-validate --file compose.validate.yaml logs --follow --tail=100 strapi` | Shows Strapi lifecycle/readiness errors; environment secrets must not be logged. |
-| Update Commerce | Automatic SDK build/link on source changes; Strapi restarts after the published linked package settles. | `./scripts/commerce-validate-update.sh <full-approved-sha>` | The single command builds from the approved committed SHA, packs/identifies the package, installs/rebuilds/restarts Strapi and checks readiness. |
-| Unit tests (separate) | `docker compose --project-name commerce-dev --file compose.dev.yaml exec strapi npm --prefix /workspace/commerce run test:unit` | Not a package runtime update operation | Isolated unit suite; Codex may run in IMPLEMENT only. |
-| Typecheck (separate) | `docker compose --project-name commerce-dev --file compose.dev.yaml exec strapi npm --prefix /workspace/commerce run typecheck` | Not a package runtime update operation | Non-runtime source check; Codex may run in IMPLEMENT only. |
+| Update Commerce | Automatic SDK build/link on source changes; Strapi restarts only after confirmed successful publication; failure must not trigger restart. | `./scripts/commerce-validate-update.sh <full-approved-sha>` | The single command builds from the approved committed SHA, packs/identifies the package, installs/rebuilds/restarts Strapi and checks readiness. |
+| Unit tests (separate) | `npm run test:unit` (host, no containers) | Not a package runtime update operation | Isolated unit suite; Codex may run in IMPLEMENT only. |
+| Typecheck (separate) | `npm run typecheck` (host, no containers) | Not a package runtime update operation | Non-runtime source check; Codex may run in IMPLEMENT only. |
 
 The exact internal container paths and service names are implementation details, but the public command surface and semantics above are binding. If implementation changes the names, it must update this contract, `quickstart.md`, README and AGENTS references consistently.
 
@@ -39,6 +39,8 @@ The exact internal container paths and service names are implementation details,
 - Failure may leave Strapi unavailable until retried, but must preserve existing PostgreSQL/uploads volumes and must retain the failing non-secret provenance/error summary for diagnosis.
 
 The script must not checkout/reset/rebase/stash the contributor's current worktree, alter the approved remote, modify files outside task-owned temporary/artifact locations, start DEV, or perform destructive cleanup. A cleanup operation is not part of this command.
+
+Ordinary VALIDATE start must fail if no valid retained installed artifact exists; first activation uses the explicit approved-SHA update. The installed artifact must survive down/up without rebuilding from the working tree.
 
 ## Isolation and persistence contract
 
