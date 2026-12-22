@@ -15,6 +15,10 @@ export default ({ strapi }: { strapi: any }) => ({
       ctx.status = 400; ctx.body = { error: { message: 'Invalid category placement.' } }; return;
     }
     try { ctx.body = await placeCategoryAdmin(strapi, body); }
-    catch { ctx.status = 403; ctx.body = { error: { message: 'Category placement is unavailable.' } }; }
+    catch (error) {
+      const validation = error instanceof Error && error.name === 'ValidationError';
+      ctx.status = validation ? 400 : 403;
+      ctx.body = { error: { message: validation ? 'Invalid category placement.' : 'Category placement is unavailable.' } };
+    }
   },
 });

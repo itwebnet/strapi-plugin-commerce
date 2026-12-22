@@ -44,9 +44,9 @@ test('invalid category or missing complete variant hides the product', () => {
 });
 
 test('public tree follows parent snapshots and stable sibling ordering, while hidden ancestors hide descendants', () => {
-  const parent = { documentId: 'parent', name: 'Parent', parentDocumentId: null, sortOrder: 0, attributes: {} };
-  const child = { documentId: 'child', name: 'Child', parentDocumentId: 'parent', sortOrder: 0, attributes: {} };
-  const other = { documentId: 'other', name: 'Other', parentDocumentId: null, sortOrder: 0, attributes: {} };
+  const parent = { documentId: 'parent', name: 'Parent', parentDocumentId: null, sortOrder: 0, attributes: {}, publishedAt: 'now' };
+  const child = { documentId: 'child', name: 'Child', parentDocumentId: 'parent', sortOrder: 0, attributes: {}, publishedAt: 'now' };
+  const other = { documentId: 'other', name: 'Other', parentDocumentId: null, sortOrder: 0, attributes: {}, publishedAt: 'now' };
   const all = new Map([parent, child, other].map((row) => [row.documentId, row]));
   assert.equal(eligibleCategoryChain(child, all, definitions), true);
   assert.equal(eligibleCategoryChain(child, new Map([[child.documentId, child]]), definitions), false);
@@ -95,6 +95,11 @@ test('new category reads return nested/detail/direct products and apply ancestor
 
   // The published child points to a parent that is absent from the published read set.
   rows[UIDS.category] = [{ ...child, parentDocumentId: 'unpublished-parent' }];
+  // Sanitization may remove internal hierarchy fields; it must not promote a hidden child to root.
+  strapi.contentAPI.sanitize.output = async (row: any) => {
+    const { parentDocumentId, sortOrder, publishedAt, ...output } = row;
+    return output;
+  };
   const hiddenTree = await readPublicCatalog(strapi, 'categoriesTree', {});
   assert.deepEqual(hiddenTree.data, []);
   assert.deepEqual((await readPublicCatalog(strapi, 'products', { limit: 1, offset: 0 })).data, []);

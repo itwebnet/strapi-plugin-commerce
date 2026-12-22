@@ -28,9 +28,9 @@ The endpoint is only a tree-placement operation; ordinary Category creation, met
 
 ## Publication and ordering
 
-The tree editor displays and changes **draft** order. If a placement changes the draft sort rank of multiple categories, each changed Category must be explicitly published for the corresponding rank to become public. A moved published Category keeps its published parent until its own Publish; descendants keep their publication statuses. No button or request to publish the entire tree implicitly is added. Published reads always use published parent and rank snapshots, never draft fallbacks.
+The tree editor displays and changes **draft** order. If a placement changes the draft sort rank of multiple categories, each changed Category must be explicitly published for the corresponding rank to become public. A moved published Category keeps its published parent until its own Publish; descendants keep their publication statuses. Owner accepts intermediate public order while only some changed sibling ranks have been explicitly published. No button or request to publish the entire tree implicitly is added. Published reads always use published parent and rank snapshots, never draft fallbacks.
 
-A successful command returns only the caller-authorized updated draft tree/order; native validation failures use the established sanitized Admin error channel, with no protected identifiers. Unknown, unauthorized, stale or invalid input does not mutate any Category. The frontend refreshes authoritative state after a successful operation; on failure it preserves the previously saved state and reports a safe error.
+A successful command returns only the caller-authorized updated draft tree/order; native validation failures use the established sanitized Admin error channel, with no protected identifiers. Unknown, unauthorized, stale or invalid input does not mutate any Category. The frontend refreshes authoritative state after a successful operation; on failure it reloads authoritative state, clears data that is no longer readable, and reports a safe error without claiming an ambiguous request was rolled back.
 
 ## Acceptance
 

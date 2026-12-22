@@ -42,7 +42,7 @@ export function eligibleCategoryChain(category: PublicCategorySource, byDocument
   const visited = new Set<string>();
   let current: PublicCategorySource | undefined = category;
   while (current) {
-    if (visited.has(current.documentId) || current.publishedAt === null || !eligibleCategory(current, definitions)) return false;
+    if (visited.has(current.documentId) || !current.publishedAt || !eligibleCategory(current, definitions)) return false;
     visited.add(current.documentId);
     const parentId = current.parentDocumentId ?? null;
     if (parentId === null) return true;
@@ -130,18 +130,15 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
       if (!raw.publishedAt || raw.id == null) continue;
       const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.category], { auth: null });
       if (sanitized.documentId === raw.documentId && typeof sanitized.documentId === 'string') {
-        categories.set(raw.id, { ...sanitized, id: raw.id, parentDocumentId: sanitized.parentDocumentId ?? null,
-          sortOrder: sanitized.sortOrder ?? 0 });
+        categories.set(raw.id, { ...sanitized, id: raw.id, parentDocumentId: raw.parentDocumentId ?? null,
+          sortOrder: raw.sortOrder ?? 0, publishedAt: raw.publishedAt });
       }
     }
-    const eligibleByDocumentId = new Map([...categories.values()].filter((category) =>
-      eligibleCategoryChain(category, new Map([...categories.values()].map((item) => [item.documentId, item])), definitions))
-      .map((category) => [category.documentId, category]));
-    for (const [id, category] of categories) if (!eligibleByDocumentId.has(category.documentId)) categories.delete(id);
+    const publishedByDocumentId = new Map([...categories.values()].map((item) => [item.documentId, item]));
+    for (const [id, category] of categories) {
+      if (!eligibleCategoryChain(category, publishedByDocumentId, definitions)) categories.delete(id);
+    }
     const byDocumentId = new Map([...categories.values()].map((item) => [item.documentId, item]));
-    const eligibleByPhysicalId = new Map([...categories].filter(([, category]) => byDocumentId.has(category.documentId)));
-    categories.clear();
-    for (const [id, category] of eligibleByPhysicalId) categories.set(id, category);
     if (kind === 'categoriesTree') return { data: projectCategoryTree([...categories.values()], mediaPolicy) };
     if (kind === 'category' || kind === 'categoryProducts') {
       const selected = byDocumentId.get(args.documentId ?? '');

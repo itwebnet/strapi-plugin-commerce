@@ -15,6 +15,12 @@ export function orderCategorySiblings<T extends CategoryHierarchySnapshot>(rows:
     .slice().sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.documentId.localeCompare(b.documentId));
 }
 
+/** Append after the highest existing rank, including legacy rank zero. */
+export function nextCategorySortOrder(rows: readonly CategoryHierarchySnapshot[], parentDocumentId: string | null, excludedId?: string): number {
+  return rows.filter((row) => row.documentId !== excludedId && (row.parentDocumentId ?? null) === parentDocumentId)
+    .reduce((max, row) => Math.max(max, row.sortOrder ?? 0), -1) + 1;
+}
+
 /** Compute only draft sibling placement changes; descendants retain their logical parent. */
 export function placeCategory<T extends CategoryHierarchySnapshot>(
   rows: readonly T[], documentId: string, parentDocumentId: string | null, beforeSiblingDocumentId?: string,
@@ -24,10 +30,13 @@ export function placeCategory<T extends CategoryHierarchySnapshot>(
   const candidate = { ...moving, parentDocumentId };
   if (validateCategoryHierarchy(rows, candidate).length) return undefined;
   const sourceParent = moving.parentDocumentId ?? null;
+  if (sourceParent !== parentDocumentId) {
+    if (beforeSiblingDocumentId !== undefined) return undefined;
+    const appended = { ...candidate, sortOrder: nextCategorySortOrder(rows, parentDocumentId, documentId) };
+    return validateCategoryHierarchy(rows, appended).length ? undefined : [appended];
+  }
   const source = orderCategorySiblings(rows, sourceParent).filter((row) => row.documentId !== documentId);
-  const destination = sourceParent === parentDocumentId
-    ? source
-    : orderCategorySiblings(rows, parentDocumentId).filter((row) => row.documentId !== documentId);
+  const destination = source;
   let insertion = destination.length;
   if (beforeSiblingDocumentId !== undefined) {
     insertion = destination.findIndex((row) => row.documentId === beforeSiblingDocumentId);
@@ -36,7 +45,6 @@ export function placeCategory<T extends CategoryHierarchySnapshot>(
   const next = [...destination];
   next.splice(insertion, 0, candidate);
   const updates = new Map<string, T & { sortOrder: number }>();
-  for (const [index, row] of source.entries()) updates.set(row.documentId, { ...row, sortOrder: index });
   for (const [index, row] of next.entries()) updates.set(row.documentId, { ...row, parentDocumentId, sortOrder: index });
   return [...updates.values()];
 }
@@ -45,13 +53,13 @@ export function placeCategory<T extends CategoryHierarchySnapshot>(
 export function validateCategoryHierarchy(
   snapshots: readonly CategoryHierarchySnapshot[],
   candidate: CategoryHierarchySnapshot,
-  options: { requirePublishedAncestors?: boolean } = {},
+  options: { requirePublishedAncestors?: boolean; knownLogicalIds?: ReadonlySet<string> } = {},
 ) {
   const errors = [] as ReturnType<typeof issue>[];
   const rows = new Map(snapshots.map((row) => [row.documentId, row]));
   rows.set(candidate.documentId, candidate);
   const parentId = normalizeCategoryParentDocumentId(candidate.parentDocumentId);
-  if (parentId === undefined || (parentId !== null && !rows.has(parentId))) {
+  if (parentId === undefined) {
     errors.push(issue('parentDocumentId', 'Category parent is unavailable.', 'RELATIONSHIP_CONFLICT'));
     return errors;
   }
@@ -60,7 +68,7 @@ export function validateCategoryHierarchy(
     return errors;
   }
   if (candidate.sortOrder !== undefined && candidate.sortOrder !== null &&
-    (!Number.isSafeInteger(candidate.sortOrder) || candidate.sortOrder < 0)) {
+    (!Number.isSafeInteger(candidate.sortOrder) || candidate.sortOrder < 0 || candidate.sortOrder > 2147483647)) {
     errors.push(issue('sortOrder', 'Category order must be a nonnegative integer.', 'ATTRIBUTE_VALUE_INVALID'));
   }
   const seen = new Set([candidate.documentId]);
@@ -72,7 +80,15 @@ export function validateCategoryHierarchy(
     }
     seen.add(current);
     const ancestor = rows.get(current);
-    if (!ancestor) break;
+    if (!ancestor) {
+      // A published ancestor can be absent after Unpublish. Stop here;
+      // never traverse its draft placement in the published graph.
+      if (options.requirePublishedAncestors || !options.knownLogicalIds?.has(current)) {
+        errors.push(issue('parentDocumentId', 'Category ancestor is unavailable.',
+          options.requirePublishedAncestors ? 'INCOMPLETE_PUBLICATION' : 'RELATIONSHIP_CONFLICT'));
+      }
+      break;
+    }
     if (options.requirePublishedAncestors && !ancestor.publishedAt) {
       errors.push(issue('parentDocumentId', 'Every category ancestor must be published.', 'INCOMPLETE_PUBLICATION'));
       break;

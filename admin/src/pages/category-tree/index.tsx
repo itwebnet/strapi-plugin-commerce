@@ -33,6 +33,8 @@ export default function CategoryTreePage() {
       setTree(flattenTree(response.data.data));
       setError('');
     } catch {
+      setTree([]);
+      setOpenIds([]);
       setError('Category tree is unavailable.');
     } finally { setLoading(false); }
   };
@@ -57,7 +59,8 @@ export default function CategoryTreePage() {
       await put('/commerce/category-tree/placement', placement);
       await loadTree();
     } catch {
-      setError('The placement could not be saved. The saved category order is unchanged.');
+      await loadTree();
+      setError('The placement could not be confirmed. Refresh to verify the saved order.');
     } finally { setSaving(false); }
   };
 

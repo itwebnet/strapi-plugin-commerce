@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderCategorySiblings, placeCategory, validateCategoryHierarchy, validateCategoryDelete } from '../../server/src/services/category-service';
+import { orderCategorySiblings, nextCategorySortOrder, placeCategory, validateCategoryHierarchy, validateCategoryDelete } from '../../server/src/services/category-service';
 import { normalizeCategoryParentDocumentId } from '../../server/src/services/catalog-integrity';
 import { eligibleCategoryChain } from '../../server/src/services/public-catalog';
 import { projectCategory } from '../../server/src/services/public-catalog';
@@ -110,4 +110,23 @@ test('delete blockers are limited to children, products, or definitions', () => 
     assert.equal(validateCategoryDelete({ children: blocker === 'children' ? 1 : 0,
       products: blocker === 'products' ? 1 : 0, definitions: blocker === 'definitions' ? 1 : 0 }).length, 1);
   }
+});
+
+test('published validation never follows a draft fallback and rejects missing ancestors on publish', () => {
+  const child = { documentId: 'child', parentDocumentId: 'parent', publishedAt: 'now' };
+  const parent = { documentId: 'parent', parentDocumentId: 'grandparent', publishedAt: 'now' };
+  const published = [child, parent];
+  assert.deepEqual(validateCategoryHierarchy(published, child, { knownLogicalIds: new Set(['child', 'parent', 'grandparent']) }), []);
+  assert.equal(validateCategoryHierarchy(published, child, { requirePublishedAncestors: true }).length, 1);
+  assert.equal(validateCategoryHierarchy(published, child).length, 1);
+});
+
+test('cross-parent placement appends after sparse ranks without rewriting siblings', () => {
+  const rows = [{ documentId: 'a', parentDocumentId: null, sortOrder: 4 },
+    { documentId: 'b', parentDocumentId: null, sortOrder: 9 },
+    { documentId: 'c', parentDocumentId: 'b', sortOrder: 25 }];
+  assert.equal(nextCategorySortOrder(rows, null), 10);
+  assert.equal(nextCategorySortOrder(rows, null, 'b'), 5);
+  assert.deepEqual(placeCategory(rows, 'a', 'b'), [{ documentId: 'a', parentDocumentId: 'b', sortOrder: 26 }]);
+  assert.equal(placeCategory(rows, 'a', 'b', 'c'), undefined);
 });
