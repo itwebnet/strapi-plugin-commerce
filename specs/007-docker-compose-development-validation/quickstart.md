@@ -28,8 +28,9 @@ DEV and VALIDATE may run at the same time. They have separate Compose project na
 
 ```bash
 docker compose --project-name commerce-dev --file compose.dev.yaml up --detach --wait
-docker compose --project-name commerce-validate --file compose.validate.yaml up --detach --wait
 ```
+
+For first VALIDATE activation, run the approved-SHA update command in the section below. Only after successful installation may ordinary VALIDATE start use `docker compose --project-name commerce-validate --file compose.validate.yaml up --detach --wait`. Missing or invalid retained artifacts must block start, including after down/up.
 
 Open the DEV Strapi admin at `http://127.0.0.1:13477/admin` and VALIDATE at `http://127.0.0.1:13478/admin`. PostgreSQL has no published host port. Stop before proceeding if either Compose command reports an unhealthy service, missing config, or port conflict.
 
@@ -53,16 +54,16 @@ docker compose --project-name commerce-validate --file compose.validate.yaml dow
 
 ## DEV source update and separate source checks
 
-After DEV starts, the Plugin SDK `watch:link` flow recompiles/publishes the linked package on Commerce source changes. The DEV Strapi process restarts after the linked package update settles; PostgreSQL stays running. Inspect the result in the DEV browser without manually reinstalling Commerce. If compilation/publish/restart fails, check logs; a failed refresh is not a successful source check.
+After DEV starts, the Plugin SDK `watch:link` flow recompiles/publishes the linked package on Commerce source changes. The DEV Strapi process restarts only after confirmed successful linked-package publication; PostgreSQL stays running. Inspect the result in the DEV browser without manually reinstalling Commerce. If compilation/publish/restart fails, check logs; a failed refresh is not a successful source check.
 
 Unit tests and typecheck do not run as part of the automatic watcher:
 
 ```bash
-docker compose --project-name commerce-dev --file compose.dev.yaml exec strapi npm --prefix /workspace/commerce run test:unit
-docker compose --project-name commerce-dev --file compose.dev.yaml exec strapi npm --prefix /workspace/commerce run typecheck
+npm run test:unit
+npm run typecheck
 ```
 
-Only Codex may execute permitted isolated unit/source checks during IMPLEMENT. Owner performs dynamic browser and Strapi checks only after the applicable static gate. The paths/service names are proposed and must be reconciled with the final implementation before this guide is accepted.
+Codex executes permitted isolated unit/source checks on the host with the pinned Node/npm toolchain during IMPLEMENT, without containers. Owner may repeat these checks for exact-revision proof. Owner performs dynamic browser and Strapi checks only after the applicable static gate. The paths/service names are proposed and must be reconciled with the final implementation before this guide is accepted.
 
 ## Update VALIDATE from an approved SHA
 
@@ -88,8 +89,8 @@ Failure returns nonzero, records a non-secret failure summary, preserves DB/medi
 
 Run only against the exact approved implementation SHA after Architect static approval and passing exact-revision unit/source checks. Record Compose/Engine/image versions, OS, full source SHA and environment identities with results. Use synthetic data only.
 
-1. **DEV automatic update**: start DEV and verify Strapi/PostgreSQL readiness; make one harmless tracked Commerce source change in a controlled local development worktree; observe SDK build/link logs and Strapi restart; inspect the expected result in the browser without manual package reinstall. Confirm PostgreSQL stays available and the page/API reflects the new plugin code. Restore the temporary source change explicitly and confirm the worktree is clean; do not reset or discard unrelated changes.
-2. **VALIDATE exact artifact/runtime identity**: run the single update command with the approved full SHA. Compare reported tarball SHA and package identity with the retained artifact/provenance record; inspect the installed package comparison; require Strapi health and the Commerce route to succeed. Confirm source changes in DEV do not change VALIDATE's recorded SHA, artifact digest or runtime until the explicit update command runs again.
+1. **DEV automatic update**: start DEV and verify Strapi/PostgreSQL readiness; make one harmless tracked Commerce source change in a controlled local development worktree; observe SDK build/link logs and Strapi restart; inspect the expected result in the browser without manual package reinstall. Also verify a controlled failed build/publication does not trigger a Strapi restart or report the edit as applied. Confirm PostgreSQL stays available and the page/API reflects the new plugin code. Restore the temporary source change explicitly and confirm the worktree is clean; do not reset or discard unrelated changes.
+2. **VALIDATE exact artifact/runtime identity**: verify first ordinary start without an installed artifact fails, then run the single update command with the approved full SHA. Compare reported tarball SHA and package identity with the retained artifact/provenance record; inspect the installed package comparison; require Strapi health and the Commerce route to succeed. Confirm source changes in DEV do not change VALIDATE's recorded SHA, artifact digest or runtime until the explicit update command runs again.
 3. **Simultaneous isolation**: keep both projects running. Confirm endpoints are exactly the two loopback addresses, DB has no host-published port, project networks and volume identities differ, and each configuration points only to its own DB. Create different synthetic markers in each environment; confirm neither environment sees the other's record/upload.
 4. **Persistence**: in each environment create a synthetic record and upload a small synthetic media file; record the stable record/document ID and file SHA-256. Perform ordinary package update (VALIDATE), Compose stop/start, and Compose down/up in separate steps. Confirm the same record ID and media bytes/checksum remain in their original environment after every step.
 5. **Failure handling**: submit an invalid/nonexistent SHA in a controlled update attempt and confirm it fails before replacing the installed artifact. Use a disposable update failure only if needed to exercise a post-build error; do not damage or clear the retained DB/media state. Verify missing config/port conflict is a failed/incomplete startup, not success.
