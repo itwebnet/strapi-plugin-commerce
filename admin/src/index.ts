@@ -18,6 +18,14 @@ export default {
       intlDescription: { id: 'commerce.allowed-values.description', defaultMessage: 'Optional typed choices' },
       components: { Input: async () => ({ default: (await import('./components/allowed-values-input')).AllowedValuesInput }) },
     });
+    app.customFields.register({
+      name: 'category-parent-selector',
+      pluginId: 'commerce',
+      type: 'string',
+      intlLabel: { id: 'commerce.category-parent-selector.label', defaultMessage: 'Parent category' },
+      intlDescription: { id: 'commerce.category-parent-selector.description', defaultMessage: 'Choose a parent category by its hierarchy path' },
+      components: { Input: async () => ({ default: (await import('./components/category-parent-selector')).CategoryParentSelector }) },
+    });
   },
   bootstrap(app: any) {
     app.getPlugin('content-manager').injectComponent('listView', 'actions', {

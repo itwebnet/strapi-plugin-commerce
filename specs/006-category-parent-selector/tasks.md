@@ -16,14 +16,14 @@ description: "Implementation and validation tasks for Category Parent Selector"
 
 **Purpose**: Confirm implementation targets against the pinned project and approved plan.
 
-- [ ] T001 Verify the pinned Strapi custom-field registration and Design System Combobox declarations in `package.json`, `package-lock.json`, `server/src/register.ts`, and `admin/src/index.ts`; do not change dependencies.
+- [X] T001 Verify the pinned Strapi custom-field registration and Design System Combobox declarations in `package.json`, `package-lock.json`, `server/src/register.ts`, and `admin/src/index.ts`; do not change dependencies.
 
 ## Phase 2: Foundational
 
 **Purpose**: Establish the field and value invariants all stories depend on.
 
-- [ ] T002 Record and preserve the `Category.parentDocumentId` nullable string contract from `data-model.md` (`Category.parentDocumentId`) when annotating `server/src/content-types/category/schema.ts`; keep the same field name and persisted value semantics.
-- [ ] T003 Confirm the existing Category Tree read and native mutation guard remain the only data and hierarchy authorities in `server/src/controllers/category-tree-admin.ts`, `server/src/services/category-tree-admin.ts`, and `server/src/services/catalog-mutation.ts`; do not add a route or server validator.
+- [X] T002 Record and preserve the `Category.parentDocumentId` nullable string contract from `data-model.md` (`Category.parentDocumentId`) when annotating `server/src/content-types/category/schema.ts`; keep the same field name and persisted value semantics.
+- [X] T003 Confirm the existing Category Tree read and native mutation guard remain the only data and hierarchy authorities in `server/src/controllers/category-tree-admin.ts`, `server/src/services/category-tree-admin.ts`, and `server/src/services/catalog-mutation.ts`; do not add a route or server validator.
 
 **Checkpoint**: Existing storage, RBAC boundary, and native Save/Publish path remain the shared foundation.
 
@@ -35,15 +35,15 @@ description: "Implementation and validation tasks for Category Parent Selector"
 
 ### Unit tests for User Story 1
 
-- [ ] T004 [P] [US1] Add isolated tests in `tests/unit/category-parent-options.test.ts` for root-to-node full path labels, path-based search values, and inclusion of accessible draft and published nodes; keep tests independent of Strapi runtime, HTTP, DB, and containers.
+- [X] T004 [P] [US1] Add isolated tests in `tests/unit/category-parent-options.test.ts` for root-to-node full path labels, path-based search values, and inclusion of accessible draft and published nodes; keep tests independent of Strapi runtime, HTTP, DB, and containers.
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] Register the `category-parent-selector` custom field with the existing string type in `server/src/register.ts` and `admin/src/index.ts`, following the existing Commerce custom-field registration pattern.
-- [ ] T006 [US1] Annotate the existing `parentDocumentId` attribute with the registered custom-field metadata in `server/src/content-types/category/schema.ts`, preserving the existing nullable string and default.
-- [ ] T007 [P] [US1] Implement pure tree flattening, full root-to-node path labels, and parent-candidate filtering in `admin/src/utils/category-parent-options.ts`; exclude the edited category and every descendant without changing the tree response.
-- [ ] T008 [US1] Implement the controlled Strapi Design System Combobox field in `admin/src/components/category-parent-selector.tsx`; use `documentId` only as the form value, display and search by full human-readable path, and pass selection through native `onChange` without issuing a mutation request.
-- [ ] T009 [US1] Load `GET /commerce/category-tree` once for the selector in `admin/src/components/category-parent-selector.tsx` using the existing authenticated Admin fetch pattern; render published and draft candidates returned under existing permissions.
+- [X] T005 [US1] Register the `category-parent-selector` custom field with the existing string type in `server/src/register.ts` and `admin/src/index.ts`, following the existing Commerce custom-field registration pattern.
+- [X] T006 [US1] Annotate the existing `parentDocumentId` attribute with the registered custom-field metadata in `server/src/content-types/category/schema.ts`, preserving the existing nullable string and default.
+- [X] T007 [P] [US1] Implement pure tree flattening, full root-to-node path labels, and parent-candidate filtering in `admin/src/utils/category-parent-options.ts`; exclude the edited category and every descendant without changing the tree response.
+- [X] T008 [US1] Implement the controlled Strapi Design System Combobox field in `admin/src/components/category-parent-selector.tsx`; use `documentId` only as the form value, display and search by full human-readable path, and pass selection through native `onChange` without issuing a mutation request.
+- [X] T009 [US1] Load `GET /commerce/category-tree` once for the selector in `admin/src/components/category-parent-selector.tsx` using the existing authenticated Admin fetch pattern; render published and draft candidates returned under existing permissions.
 
 **Checkpoint**: The native category form offers searchable full-path parent selection and saves through its existing action.
 
@@ -55,12 +55,12 @@ description: "Implementation and validation tasks for Category Parent Selector"
 
 ### Unit tests for User Story 2
 
-- [ ] T010 [P] [US2] Extend `tests/unit/category-parent-options.test.ts` to cover an empty eligible-candidate result without manufacturing a parent value; cover explicit clear-to-null through the Owner VALIDATE scenario in `specs/006-category-parent-selector/quickstart.md`.
+- [X] T010 [P] [US2] Extend `tests/unit/category-parent-options.test.ts` to cover an empty eligible-candidate result without manufacturing a parent value; cover explicit clear-to-null through the Owner VALIDATE scenario in `specs/006-category-parent-selector/quickstart.md`.
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] Implement available-selector selection and explicit clear behavior in `admin/src/components/category-parent-selector.tsx`; selecting writes the chosen logical `documentId`, and only explicit clear writes `null`.
-- [ ] T012 [US2] Verify the field remains integrated with the native Content Manager form value and actions in `admin/src/components/category-parent-selector.tsx`; do not add custom save, publish, or descendant mutation behavior.
+- [X] T011 [US2] Implement available-selector selection and explicit clear behavior in `admin/src/components/category-parent-selector.tsx`; selecting writes the chosen logical `documentId`, and only explicit clear writes `null`.
+- [X] T012 [US2] Verify the field remains integrated with the native Content Manager form value and actions in `admin/src/components/category-parent-selector.tsx`; do not add custom save, publish, or descendant mutation behavior.
 
 **Checkpoint**: Root, reassignment, and removal use the existing `parentDocumentId` value and native save flow.
 
@@ -72,14 +72,14 @@ description: "Implementation and validation tasks for Category Parent Selector"
 
 ### Unit tests for User Story 3
 
-- [ ] T013 [P] [US3] Extend `tests/unit/category-parent-options.test.ts` to verify the edited category and all descendants are excluded from selectable candidates, including draft descendants.
-- [ ] T014 [US3] Reuse and assess existing isolated hierarchy coverage in `tests/unit/category-hierarchy.test.ts` and tree authorization coverage in `tests/unit/category-tree-admin.test.ts`; add no duplicate server validator or weaker assertion.
+- [X] T013 [P] [US3] Extend `tests/unit/category-parent-options.test.ts` to verify the edited category and all descendants are excluded from selectable candidates, including draft descendants.
+- [X] T014 [US3] Reuse and assess existing isolated hierarchy coverage in `tests/unit/category-hierarchy.test.ts` and tree authorization coverage in `tests/unit/category-tree-admin.test.ts`; add no duplicate server validator or weaker assertion.
 
 ### Implementation for User Story 3
 
-- [ ] T015 [US3] Handle loading, denied, failed, and incomplete tree reads in `admin/src/components/category-parent-selector.tsx`; disable selection and clearing and preserve the existing form value without emitting fallback `null` or empty values.
-- [ ] T016 [US3] Handle an unresolved current non-null parent in `admin/src/components/category-parent-selector.tsx`; keep the selector unavailable and preserve that value exactly, while showing a generic state that exposes no protected IDs or labels.
-- [ ] T017 [US3] Keep cycle and parent validity enforcement in `server/src/services/catalog-mutation.ts` and `server/src/services/category-service.ts`; do not change their behavior, storage, routes, or public API contracts for this feature.
+- [X] T015 [US3] Handle loading, denied, failed, and incomplete tree reads in `admin/src/components/category-parent-selector.tsx`; disable selection and clearing and preserve the existing form value without emitting fallback `null` or empty values.
+- [X] T016 [US3] Handle an unresolved current non-null parent in `admin/src/components/category-parent-selector.tsx`; keep the selector unavailable and preserve that value exactly, while showing a generic state that exposes no protected IDs or labels.
+- [X] T017 [US3] Keep cycle and parent validity enforcement in `server/src/services/catalog-mutation.ts` and `server/src/services/category-service.ts`; do not change their behavior, storage, routes, or public API contracts for this feature.
 
 **Checkpoint**: UI unavailability cannot erase the current parent; existing server integrity and lifecycle guarantees remain authoritative.
 
@@ -87,10 +87,10 @@ description: "Implementation and validation tasks for Category Parent Selector"
 
 **Purpose**: Prepare Owner-run dynamic validation and Codex-permitted source/unit verification; only Owner executes the dynamic checks.
 
-- [ ] T018 [P] Update `specs/006-category-parent-selector/quickstart.md` with guarded Owner VALIDATE steps for create, change, clear, full-path search, cycle exclusions, RBAC and value preservation when unavailable, Draft & Publish, Category Tree/public API compatibility, and host upgrade with existing data.
-- [ ] T019 [P] Record the isolated unit command and permitted source-check commands in `specs/006-category-parent-selector/quickstart.md`; identify Codex as preparer/runner of isolated unit and source checks and Owner as the sole runner of integration, UI, host, and runtime checks.
-- [ ] T020 Inspect the available package scripts in `package.json` and run the selected non-runtime source checks for the changed TypeScript files; do not invoke aggregate scripts that run tests or runtime operations.
-- [ ] T021 Review the implementation diff against `specs/006-category-parent-selector/spec.md`, `data-model.md`, `contracts/administration.md`, and Features 001–005 contracts; confirm no dependency, route, migration, storage field, API contract, ABS, DEV, or PROD change.
+- [X] T018 [P] Update `specs/006-category-parent-selector/quickstart.md` with guarded Owner VALIDATE steps for create, change, clear, full-path search, cycle exclusions, RBAC and value preservation when unavailable, Draft & Publish, Category Tree/public API compatibility, and host upgrade with existing data.
+- [X] T019 [P] Record the isolated unit command and permitted source-check commands in `specs/006-category-parent-selector/quickstart.md`; identify Codex as preparer/runner of isolated unit and source checks and Owner as the sole runner of integration, UI, host, and runtime checks.
+- [X] T020 Inspect the available package scripts in `package.json` and run the selected non-runtime source checks for the changed TypeScript files; do not invoke aggregate scripts that run tests or runtime operations.
+- [X] T021 Review the implementation diff against `specs/006-category-parent-selector/spec.md`, `data-model.md`, `contracts/administration.md`, and Features 001–005 contracts; confirm no dependency, route, migration, storage field, API contract, ABS, DEV, or PROD change.
 
 ## Dependencies & Execution Order
 
@@ -139,3 +139,13 @@ Task: T007 path and candidate helper in admin/src/utils/category-parent-options.
 ### Incremental delivery
 
 US1, US2, and US3 are all P1 and form one complete feature. Do not deliver a selector that cannot safely preserve its current value or represent root/change operations. Owner VALIDATE remains a separate later stage and is not considered passed by unit/source checks.
+
+## IMPLEMENT verification record
+
+- Node.js `22.23.4` and npm `10.9.9` were active through the repository's `.nvmrc` using the installed NVM script.
+- `npm run typecheck`: PASS.
+- `npm run unit:compile`: PASS.
+- Isolated `category-parent-options`, `category-hierarchy`, and `category-tree-admin` unit files: PASS, 21 tests total.
+- `git diff --check`: PASS.
+- No build, Strapi host, UI, HTTP, integration, E2E, container, database, DEV, PROD, or ABS check was run. All Owner VALIDATE scenarios in `quickstart.md` remain pending.
+- The exact delivered commit SHA and remote match are reported with the Git delivery result.

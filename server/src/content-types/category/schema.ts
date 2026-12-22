@@ -7,7 +7,7 @@ export default {
   pluginOptions: { 'content-manager': { visible: true }, 'content-type-builder': { visible: false } },
   attributes: {
     name: { type: 'string' },
-    parentDocumentId: { type: 'string', default: null },
+    parentDocumentId: { type: 'string', customField: 'plugin::commerce.category-parent-selector', default: null },
     sortOrder: { type: 'integer', default: 0 },
     attributes: { type: 'json', customField: 'plugin::commerce.attributes-editor', default: {} },
     media: { type: 'media', multiple: true, allowedTypes: ['images'] },

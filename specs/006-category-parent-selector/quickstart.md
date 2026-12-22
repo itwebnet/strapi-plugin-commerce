@@ -1,39 +1,74 @@
 # Category Parent Selector Validation Guide
 
-**Status**: Validation plan only. No tests or runtime commands were executed during PLAN.
+**Status**: IMPLEMENT verification is recorded below. Owner VALIDATE commands and scenarios are prepared, not executed. Architect review of the exact implementation SHA and Owner stage approval are required before any Owner dynamic check.
 
-## Preconditions
+## Responsibility and environment boundary
 
-- Exact approved Commerce revision and matching generated plugin build installed in an Owner-controlled disposable Strapi 5.67.0 host.
-- Synthetic categories only; no ABS, DEV or PROD environment.
-- Owner runtime validation occurs only after Architect static approval and successful required Codex unit/source verification for the exact revision.
+- Codex runs only isolated unit tests and inspected non-runtime source checks. It does not build, start Strapi, install into a host, or access a database for this feature.
+- Owner alone runs integration, UI, host installation/upgrade, database, and runtime checks after Architect static approval and passing exact-revision unit/source checks.
+- Use only an Owner-controlled disposable Strapi 5.67.0 host and synthetic categories. Never use ABS, its submodule, DEV, or PROD. Host/database setup and credentials must follow the project Runbook; never place secrets in command arguments, output, or this guide.
+- Record full source SHA, package identity and artifact SHA-256, Node.js, Strapi, Design System and database versions, host/database identity, guarded commands, and actual output.
 
-## Codex IMPLEMENT — isolated unit checks only
+## Guard the source revision before Owner packaging
 
-Prepare focused unit coverage for the pure selector option transformation (path construction, search labels, root handling, self/descendant exclusion) and reuse existing hierarchy tests for server validity and lifecycle rules. No live Strapi host, DB, container, HTTP service or UI is allowed in a unit test.
+Architect supplies `APPROVED_SHA` after static review. Run this guard in the Commerce worktree before packaging. Stop on any mismatch or unexpected local change; do not reset, stash, clean, or rebase.
 
-After implementation, the targeted isolated unit command is expected to be:
-
-```sh
-npm run unit:compile
-node --test tests/unit/dist/tests/unit/category-parent-selector.test.js
+```bash
+set -eu
+repo=/mnt/build-ssd/Projects/strapi-plugin-commerce
+: "${APPROVED_SHA:?Set the exact full SHA approved by Architect}"
+cd "$repo"
+test "$(git branch --show-current)" = 006-category-parent-selector
+test "$(git remote get-url origin)" = https://github.com/itwebnet/strapi-plugin-commerce.git
+test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+test "$(git ls-remote origin refs/heads/006-category-parent-selector | cut -f1)" = "$APPROVED_SHA"
+test -z "$(git status --porcelain)"
+nvm use
+test "$(node -v)" = v22.23.4
 ```
 
-Also assess whether the existing unit suite is sufficient for the unchanged server guard. Do not count unexecuted commands as passed. Source/type checks must be chosen by the Architect or project gate without invoking integration tests.
+## Codex IMPLEMENT — isolated unit and source checks
 
-Existing relevant unit coverage (do not duplicate or weaken):
+The unit compile command only invokes the repository's TypeScript unit compiler. Execute only the listed compiled Node unit files; they use in-memory fixtures/mocks and no host, database, container, HTTP service, or Strapi runtime.
 
-- `tests/unit/category-hierarchy.test.ts`: valid root/parent, missing parent, self/cycle rejection, draft/published graphs and publication ancestors.
-- `tests/unit/category-tree-admin.test.ts`: complete-tree authorization, access denial and placement behavior.
+```bash
+npm run unit:compile
+node --test \
+  tests/unit/dist/tests/unit/category-parent-options.test.js \
+  tests/unit/dist/tests/unit/category-hierarchy.test.js \
+  tests/unit/dist/tests/unit/category-tree-admin.test.js
+npm run typecheck
+git diff --check
+```
 
-## Owner VALIDATE — integration and UI checks (not for Codex to execute)
+Do not substitute aggregate runtime/integration commands. Record actual output and the exact source SHA. Unit/source success is not Owner VALIDATE evidence.
 
-1. In a disposable Strapi 5.67.0 host, open a category draft and confirm the selector shows root-to-node paths, accepts search, and offers both draft and published categories visible to the current authorized user.
-2. Confirm the current category and every descendant are absent from options. Attempt forged/stale self/descendant values through the normal Content Manager save boundary; confirm rejection and unchanged hierarchy.
-3. Create a root category; set a parent; change parent; clear parent. Save each through native Save and verify the resulting placement in Content Manager and Category Tree.
-4. Save a draft under an unpublished parent; confirm draft save succeeds and Publish is blocked until every ancestor is published.
-5. Verify Content Manager field/record permissions and the existing all-or-nothing Category Tree read boundary; unauthorized or incomplete tree reads show a safe unavailable state without leaking names/IDs. With an existing non-null parent, exercise loading, denied/failed reads and an unresolved current parent; verify selection and clearing are disabled, no fallback value is written, and an otherwise permitted unrelated save preserves the parent. Verify explicit clearing on an available selector alone writes null.
-6. Confirm category data, product/category relations, definitions, public API responses and existing Category Tree operations remain unchanged apart from the chosen parent placement.
-7. Upgrade a disposable host with existing categories and verify schema synchronization preserves all parent values and existing records. No migration or backfill is expected by this proposal.
+## Owner VALIDATE — disposable host package and upgrade
 
-Owner supplies actual runtime output and environment/revision identity to Architect. These checks are pending, not passed.
+After the source guard above passes, Owner can produce the package for a disposable initialized host with the project's pinned toolchain:
+
+```bash
+cd /mnt/build-ssd/Projects/strapi-plugin-commerce
+npm run build
+validation_root=$(mktemp -d "${TMPDIR:-/tmp}/commerce-category-parent.XXXXXX")
+artifact_dir="$validation_root/artifacts"
+mkdir "$artifact_dir"
+package_file=$(npm pack --ignore-scripts --pack-destination "$artifact_dir" --silent)
+sha256sum "$artifact_dir/$package_file"
+```
+
+Use the established guarded host install/start and backup/restore procedures from the project Runbook and [`tests/integration/category-hierarchy-upgrade.acceptance.md`](../../tests/integration/category-hierarchy-upgrade.acceptance.md). Point them only at the disposable host/database. Do not copy host files or data into ABS, DEV, or PROD. Before and after synchronization, retain synthetic category records and parent values; verify startup schema synchronization preserves them without a migration or backfill. The package source SHA must match the guarded SHA and the recorded tarball SHA-256 must identify the installed artifact.
+
+## Owner VALIDATE — editor and compatibility scenarios
+
+Run all steps through the native Content Manager unless a step explicitly refers to the existing Category Tree:
+
+1. In a role permitted by existing Category read/update and field permissions, open Category editing. Verify published and draft candidates appear with complete root-to-category paths and that searching any visible path selects the matching category. No technical ID is required as user input.
+2. Verify the edited category and every descendant, including draft descendants, are absent. Submit a forged/stale self-parent or descendant-parent value through the normal Content Manager save boundary; confirm the existing server guard rejects it and the hierarchy remains unchanged.
+3. Create a root category, assign a parent, save, change to another parent, save, then explicitly clear the parent and save. Verify `parentDocumentId` is the only parent value and the Category Tree reflects each saved placement; descendants stay attached when their ancestor moves.
+4. Save a draft child under an unpublished parent and confirm draft save succeeds. Attempt publication before all ancestors are published and confirm the existing publication guard rejects it. Publish ancestors and then confirm native Publish succeeds.
+5. Exercise the existing all-or-nothing Category Tree RBAC boundary with authorized, denied, and incomplete-read roles. On loading, denied, failed, malformed/incomplete, and unresolved-current-parent states, confirm the control is unavailable, no protected identifier or name is displayed, and no selector change is emitted. With an existing non-null parent, perform an otherwise permitted unrelated native edit/save and verify the parent is unchanged. Confirm only an explicit clear while the selector is available writes `null`.
+6. Confirm Category Tree operations, category records, product/category and definition/category relations, and Feature 001–005 public response contracts remain unchanged apart from the explicitly requested parent placement.
+7. Upgrade a disposable host containing existing categories using the guarded procedure above. Verify all existing parent values and records survive schema synchronization and a repeat startup. Follow the existing Category Hierarchy upgrade acceptance guide for baseline snapshots and evidence.
+
+Owner records actual commands, results, full source SHA, artifact identity, environment identity, and any failures for Architect evaluation. These checks are pending until Owner executes them after the review gate.
