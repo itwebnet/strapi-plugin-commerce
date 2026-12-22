@@ -1,10 +1,7 @@
 services:
   strapi:
     image: commerce-strapi-validate:local
-    build:
-      context: .
-      dockerfile: services/strapi-host/Dockerfile
-      target: commerce-host-base
+    pull_policy: never
     entrypoint: [node, /opt/commerce-host/validate-entrypoint.js]
     env_file:
       - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/compose.env
@@ -19,7 +16,6 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - validate_node_modules:/opt/commerce-host/node_modules
       - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/artifacts:/opt/commerce-artifacts:ro
       - ${HOME}/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/provenance:/opt/commerce-provenance
       - validate_uploads:/opt/commerce-host/public/uploads
@@ -48,6 +44,5 @@ services:
       retries: 20
 
 volumes:
-  validate_node_modules:
   validate_postgres:
   validate_uploads:
