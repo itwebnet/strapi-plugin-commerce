@@ -1,6 +1,6 @@
 export type CategoryParentTreeNode = {
   documentId: string;
-  name: string;
+  name: string | null;
   parentDocumentId: string | null;
   published: boolean;
   children: CategoryParentTreeNode[];
@@ -15,7 +15,7 @@ export function isCategoryParentTree(value: unknown): value is CategoryParentTre
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const node = value as Record<string, unknown>;
     if (typeof node.documentId !== 'string' || !node.documentId || documentIds.has(node.documentId) ||
-      typeof node.name !== 'string' || !node.name || node.parentDocumentId !== expectedParentId ||
+      (node.name !== null && typeof node.name !== 'string') || node.parentDocumentId !== expectedParentId ||
       typeof node.published !== 'boolean' || !Array.isArray(node.children)) return false;
     documentIds.add(node.documentId);
     return visit(node.children, node.documentId);
@@ -34,7 +34,7 @@ export function buildCategoryParentOptions(
     for (const node of nodes) {
       const isExcluded = excluded || node.documentId === excludedDocumentId;
       if (node.documentId === excludedDocumentId) hasExcludedCategory = true;
-      const path = [...parentPath, node.name];
+      const path = [...parentPath, node.name?.trim() ? node.name : '(Untitled)'];
       if (!isExcluded) options.push({ documentId: node.documentId, label: path.join(' → ') });
       visit(node.children, path, isExcluded);
     }
