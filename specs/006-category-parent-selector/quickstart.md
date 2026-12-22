@@ -32,7 +32,7 @@ Existing relevant unit coverage (do not duplicate or weaken):
 2. Confirm the current category and every descendant are absent from options. Attempt forged/stale self/descendant values through the normal Content Manager save boundary; confirm rejection and unchanged hierarchy.
 3. Create a root category; set a parent; change parent; clear parent. Save each through native Save and verify the resulting placement in Content Manager and Category Tree.
 4. Save a draft under an unpublished parent; confirm draft save succeeds and Publish is blocked until every ancestor is published.
-5. Verify Content Manager field/record permissions and the existing all-or-nothing Category Tree read boundary; unauthorized or incomplete tree reads show a safe unavailable state without leaking names/IDs.
+5. Verify Content Manager field/record permissions and the existing all-or-nothing Category Tree read boundary; unauthorized or incomplete tree reads show a safe unavailable state without leaking names/IDs. With an existing non-null parent, exercise loading, denied/failed reads and an unresolved current parent; verify selection and clearing are disabled, no fallback value is written, and an otherwise permitted unrelated save preserves the parent. Verify explicit clearing on an available selector alone writes null.
 6. Confirm category data, product/category relations, definitions, public API responses and existing Category Tree operations remain unchanged apart from the chosen parent placement.
 7. Upgrade a disposable host with existing categories and verify schema synchronization preserves all parent values and existing records. No migration or backfill is expected by this proposal.
 
