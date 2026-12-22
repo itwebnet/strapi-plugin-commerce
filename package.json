@@ -68,5 +68,8 @@
     "@strapi/strapi": {
       "optional": true
     }
+  },
+  "dependencies": {
+    "@minoru/react-dnd-treeview": "3.5.4"
   }
 }
