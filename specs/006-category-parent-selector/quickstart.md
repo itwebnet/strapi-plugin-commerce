@@ -76,3 +76,7 @@ Owner records actual commands, results, full source SHA, artifact identity, envi
 ## Architect correction — pending verification
 
 The selector now follows the existing Commerce page-only custom-field pattern: relation dialogs retain the value and direct the administrator to the category page. Candidate state is bound to the current editor identity; previous options are unavailable immediately when that identity changes. Disabled form callbacks cannot write a parent. Owner VALIDATE must verify dialog value preservation and switching between category pages while a tree request is pending, including delayed responses. Repeat the listed isolated unit/source checks for the corrected SHA before dynamic validation.
+
+## VALIDATE finding — unnamed draft
+
+On source `7ae19704ec1c53d362f635dfb4ee7d61f9207167`, disposable host startup succeeded but the selector rejected the authorized tree because an existing draft had `name: null`. The client now accepts nullable names and uses `(Untitled)` for unnamed path segments, retaining structural validation and server guards. Regression unit and repeated host/UI checks are pending for the corrected revision. No database or server contract change.
