@@ -149,3 +149,7 @@ Verification on Node.js `v22.23.4` / npm `10.9.9`: isolated `npm run test:unit` 
 ## Architect correction
 
 DEV now has a Strapi HTTP healthcheck. VALIDATE builds the complete candidate image from the approved committed tree and exact tarball before service replacement; admin output and installed dependencies remain in the image across down/up. No shared mutable dependency volume is used. Static correction only; repeat host unit/typecheck and source checks before Owner dynamic validation.
+
+## DEV startup configuration correction
+
+Owner observed image build success and healthy PostgreSQL at source `62fcc2265386fae0345eeb6bed665dab7c57ce6b`, but Strapi exited 0 before readiness. Logs explicitly rejected database.ts and server.ts in the JavaScript host, leaving db.config.connection undefined. Converted both host configurations to CommonJS .js with identical settings; removed unsupported .ts files. No data or runtime changes performed by Architect. Repeat unit/source checks and Owner DEV startup; T025 remains open.
