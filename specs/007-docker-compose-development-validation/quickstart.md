@@ -1,6 +1,6 @@
 # Feature 007 Operations and Owner Validation Guide
 
-**Status**: IMPLEMENT checkpoint blocked at T007 pending independent Architect Review. T001–T006 prerequisite work is complete. No Compose, Strapi, database, integration, E2E, or runtime check was run by Codex. The Owner dynamic validation matrix below remains open.
+**Status**: IMPLEMENT checkpoint T007 resolved by Owner-approved architecture correction; implementation remains pending. T001–T006 prerequisite work is complete. No Compose, Strapi, database, integration, E2E, or runtime check was run by Codex. The Owner dynamic validation matrix below remains open.
 
 ## Purpose and responsibilities
 
@@ -12,7 +12,7 @@
 
 ## One-time safe prerequisites
 
-1. Use the project toolchain: Node.js `22.23.4` from `.nvmrc` and npm `10.9.9` in the host image. Use Docker Compose 2.20 or later for the documented `up --wait` readiness operation.
+1. Use the project toolchain: Node.js `22.23.4` from `.nvmrc` and npm `10.9.9` in the host image. Use Docker Compose 2.22 or later for the documented `up --wait` readiness operation.
 2. Before starting either new project, perform only a read-only inventory of currently running Compose projects/containers and listening host ports. Do not stop or reconfigure any old manual Strapi/PostgreSQL host. If `13477` or `13478` is occupied, do not start; ask the Owner to resolve the port assignment.
 3. Provision separate owner-only config files outside Git:
 
@@ -30,7 +30,7 @@ The following are permitted for Codex on the host after implementation: `npm run
 
 ## T007 IMPLEMENT gate and current checkpoint
 
-The exact-source review is recorded in [`research.md`](./research.md#t007-gate-exact-sdk-and-yalc-completion-signal). SDK `watch:link` exposes only a nodemon `restart` event before `yalc push --changed` runs. Yalc 1.0.0-pre.53 can exit 0 when `--changed` skips publishing identical content, so CLI success alone does not confirm that a package was published. No DEV supervisor or Compose definition was implemented. Implementation stopped here for independent Architect Review; T008 onward remain not started.
+The exact-source review is recorded in [`research.md`](./research.md#t007-gate-exact-sdk-and-yalc-completion-signal). SDK `watch:link` exposes only a nodemon `restart` event before `yalc push --changed` runs. Yalc 1.0.0-pre.53 can exit 0 when `--changed` skips publishing identical content, so CLI success alone does not confirm that a package was published. No DEV supervisor or Compose definition was implemented. Implementation stopped here; T008 onward were not started. Owner subsequently approved Compose Watch rebuild instead of Yalc/supervisor; see research decision. Resume only after corrected plan/tasks review.
 
 Prerequisite evidence: under Node `v22.23.4` / npm `10.9.9`, host lockfile generation completed and `npm ci --no-audit --no-fund` completed (“added 1474 packages”). The root Commerce `package-lock.json` was not changed. npm reported deprecated transitive dependencies including `@koa/router@12.0.2`; this is recorded as install output, not treated as a feature requirement change. No Docker or service was invoked.
 
@@ -41,7 +41,7 @@ Checkpoint checks: `git diff --check` passed; a static manifest/lock assertion c
 DEV and VALIDATE may run at the same time. They have separate Compose project names, networks, configuration, Postgres volumes, media volumes and loopback ports.
 
 ```bash
-docker compose --project-name commerce-dev --file compose.dev.yaml up --detach --wait
+docker compose --project-name commerce-dev --file compose.dev.yaml up --build --detach --wait
 ```
 
 For first VALIDATE activation, run the approved-SHA update command in the section below. Only after successful installation may ordinary VALIDATE start use `docker compose --project-name commerce-validate --file compose.validate.yaml up --detach --wait`. Missing or invalid retained artifacts must block start, including after down/up.
@@ -68,7 +68,7 @@ docker compose --project-name commerce-validate --file compose.validate.yaml dow
 
 ## DEV source update and separate source checks
 
-After DEV starts, the Plugin SDK `watch:link` flow recompiles/publishes the linked package on Commerce source changes. The DEV Strapi process restarts only after confirmed successful linked-package publication; PostgreSQL stays running. Inspect the result in the DEV browser without manually reinstalling Commerce. If compilation/publish/restart fails, check logs; a failed refresh is not a successful source check.
+After DEV starts, run `docker compose --project-name commerce-dev --file compose.dev.yaml watch` in a foreground terminal and keep it running. Native rebuild builds and installs Commerce and builds Strapi admin in the image before replacing Strapi. PostgreSQL stays running. Failed builds must not replace the running service. Inspect the browser result; stop watch with Ctrl-C before stop/down.
 
 Unit tests and typecheck do not run as part of the automatic watcher:
 
@@ -103,7 +103,7 @@ Failure returns nonzero, records a non-secret failure summary, preserves DB/medi
 
 Run only against the exact approved implementation SHA after Architect static approval and passing exact-revision unit/source checks. Record Compose/Engine/image versions, OS, full source SHA and environment identities with results. Use synthetic data only.
 
-1. **DEV automatic update**: start DEV and verify Strapi/PostgreSQL readiness; make one harmless tracked Commerce source change in a controlled local development worktree; observe SDK build/link logs and Strapi restart; inspect the expected result in the browser without manual package reinstall. Also verify a controlled failed build/publication does not trigger a Strapi restart or report the edit as applied. Confirm PostgreSQL stays available and the page/API reflects the new plugin code. Restore the temporary source change explicitly and confirm the worktree is clean; do not reset or discard unrelated changes.
+1. **DEV automatic update**: start DEV and verify Strapi/PostgreSQL readiness; make one harmless tracked Commerce source change in a controlled local development worktree; observe successful Compose image rebuild and Strapi recreation; inspect the expected result in the browser without manual package reinstall. Also verify a controlled failed image build does not replace the running Strapi service or report the edit as applied. Confirm PostgreSQL stays available and the page/API reflects the new plugin code. Restore the temporary source change explicitly and confirm the worktree is clean; do not reset or discard unrelated changes.
 2. **VALIDATE exact artifact/runtime identity**: verify first ordinary start without an installed artifact fails, then run the single update command with the approved full SHA. Compare reported tarball SHA and package identity with the retained artifact/provenance record; inspect the installed package comparison; require Strapi health and the Commerce route to succeed. Confirm source changes in DEV do not change VALIDATE's recorded SHA, artifact digest or runtime until the explicit update command runs again.
 3. **Simultaneous isolation**: keep both projects running. Confirm endpoints are exactly the two loopback addresses, DB has no host-published port, project networks and volume identities differ, and each configuration points only to its own DB. Create different synthetic markers in each environment; confirm neither environment sees the other's record/upload.
 4. **Persistence**: in each environment create a synthetic record and upload a small synthetic media file; record the stable record/document ID and file SHA-256. Perform ordinary package update (VALIDATE), Compose stop/start, and Compose down/up in separate steps. Confirm the same record ID and media bytes/checksum remain in their original environment after every step.
