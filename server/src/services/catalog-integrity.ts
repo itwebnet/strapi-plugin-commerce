@@ -83,6 +83,13 @@ export type RelationValue = RelationTarget | string | number;
 type RelationInput = RelationValue | RelationValue[];
 export type RelationCommand = { connect?: RelationInput; disconnect?: RelationInput; set?: RelationInput } | RelationInput | null;
 
+/** Category hierarchy parents are logical documentIds, never physical numeric row IDs. */
+export function normalizeCategoryParentDocumentId(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) return undefined;
+  return value;
+}
+
 function relationValueList(value: RelationInput | null | undefined): RelationValue[] {
   if (value === undefined || value === null) return [];
   return Array.isArray(value) ? value : [value];

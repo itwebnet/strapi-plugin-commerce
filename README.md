@@ -29,3 +29,29 @@ relative to the configured Strapi base URL. Missing, private, unsupported or
 unclassifiable files are omitted; the public API does not return signed private
 URLs. See [the canonical Catalog API schema](specs/001-commerce-catalog/contracts/openapi.yaml)
 and [collection response schema](specs/003-product-collections/contracts/openapi.yaml).
+
+## Category hierarchy
+
+The Commerce Admin includes a Category Tree for arranging draft Category
+placement and sibling order. Category content and publication remain managed in
+the native Content Manager. Moving a category relocates its descendants without
+changing their individual publication state; publish each changed category
+explicitly to update its public snapshot.
+
+The public API adds three read-only operations under
+`/api/commerce/catalog`:
+
+- `GET /categories/tree` returns the eligible published tree.
+- `GET /categories/{documentId}` returns one category and its immediate
+  children.
+- `GET /categories/{documentId}/products?limit=25&offset=0` returns products
+  directly assigned to that category using the existing Product DTO and page
+  envelope.
+
+Every public category, product and collection read requires the complete
+category ancestor chain to be eligible. A hidden or unpublished ancestor hides
+its descendant branch and assigned products. Existing Feature 001–004 response
+shapes remain in effect; see
+[`specs/005-category-hierarchy/contracts/openapi.yaml`](specs/005-category-hierarchy/contracts/openapi.yaml).
+Install/upgrade, Strapi lifecycle, Admin UI, RBAC and HTTP acceptance remain
+Owner-run validation gates.

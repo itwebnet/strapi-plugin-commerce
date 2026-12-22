@@ -1,8 +1,8 @@
 # Category Hierarchy Validation Guide
 
-This guide prepares checks for a later authorized implementation. No checks below
-were run during PLAN. Use synthetic records only. Do not execute dynamic scenarios
-until Architect static approval and exact-revision unit/source checks are complete.
+This guide separates Codex IMPLEMENT checks from Owner VALIDATE checks. Use
+synthetic records only. Dynamic scenarios remain pending until Architect static
+approval and exact-revision unit/source verification are complete.
 
 ## Prerequisites
 
@@ -16,7 +16,7 @@ until Architect static approval and exact-revision unit/source checks are comple
   prefix is `/api`; use the host's documented override if configured otherwise.
 - Synthetic categories, products and attribute definitions only; no ABS data.
 
-## Codex unit/source checks (later IMPLEMENT; Codex executes)
+## Codex unit/source checks (IMPLEMENT; Codex executes)
 
 Prepare focused isolated unit coverage for:
 
@@ -27,13 +27,34 @@ Prepare focused isolated unit coverage for:
    candidate reads; filtering before pagination and `hasMore`.
 4. Tree/detail/product DTO allowlists and unchanged existing DTO shapes.
 
-After Architect approval and implementation, inspect every command and run only
-these isolated groups plus permitted source/type checks. Do not run aggregate
-commands that can start a host or non-unit suite. Record exact SHA and actual
-output. Tests should use synthetic in-memory fixtures with no live services,
-database, container or deployed runtime.
+Activate and verify the project toolchain first:
 
-## Owner dynamic acceptance (later VALIDATE; Owner executes)
+```sh
+nvm use
+node -v
+npm -v
+```
+
+Then, from the repository root, the individually allowed checks are:
+
+```sh
+npm run unit:compile
+node --test \
+  tests/unit/dist/tests/unit/category-hierarchy.test.js \
+  tests/unit/dist/tests/unit/category-tree-admin.test.js \
+  tests/unit/dist/tests/unit/public-catalog.test.js
+npm run typecheck
+git diff --check
+```
+
+Inspect the command scripts and compiled test paths before use. The three
+specified test files are isolated synthetic unit tests. Do not run aggregate
+`npm test`, `npm run test:unit`, `acceptance:compile`, build, DEV, database,
+container, Strapi lifecycle, HTTP, Admin UI or RBAC checks during IMPLEMENT.
+Record exact SHA and actual output. Unit and static results do not prove Strapi
+or PostgreSQL runtime behavior.
+
+## Owner dynamic acceptance (VALIDATE; Owner executes)
 
 Run against the guarded Commerce DEV host after required static approval and
 exact-revision unit/source success.
@@ -111,3 +132,11 @@ categories/products or leak their IDs, names or counts.
 Record exact tested commit SHA, host/config identity, guarded commands, and actual
 outputs in the project record. Keep unexecuted checks marked pending; this guide
 does not close Release Gate #4.
+
+The Owner's required dynamic work includes guarded install/upgrade and retained
+data, Strapi lifecycle, Admin tree/drag-and-drop, RBAC, transaction and rollback,
+HTTP contract, integration and E2E scenarios. Detailed procedures are prepared
+in [Admin acceptance](../../tests/integration/category-hierarchy.acceptance.md)
+and [upgrade acceptance](../../tests/integration/category-hierarchy-upgrade.acceptance.md).
+Codex does not execute or delegate these checks. Their results are not available
+until the Owner runs them after the applicable approval gates.

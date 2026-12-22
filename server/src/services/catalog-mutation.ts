@@ -4,7 +4,7 @@ import { decodeAttributeMapInput, validateAttributeMap, type AttributeDefinition
 import { validateCommercial } from './commercial-validation';
 import { classifyCatalogUid, findSkuConflict, resolveMediaAssociationIds, validateMediaFileKinds, validateRelationCandidate } from './catalog-integrity';
 import { validateDefinitionSave, validateDefinitionDelete } from './attribute-definition-service';
-import { validateCategory } from './category-service';
+import { validateCategory, validateCategoryHierarchy, validateCategoryDelete } from './category-service';
 import { validateProduct } from './product-service';
 import { validateVariant } from './variant-service';
 import { canonicalMembershipIds, collectionIdsFromRelation, discardCallerMembershipSnapshot, removeDeletedCollectionMembership, restoreDraftMembership,
@@ -258,6 +258,15 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
   }
   if (uid === UIDS.product) discardCallerMembershipSnapshot(data);
   const current = documentId ? await strapi.documents(uid).findOne({ documentId, ...(uid === UIDS.definition ? {} : {status: 'draft'}), populate: populateFor(uid) }) : undefined;
+  if (uid === UIDS.category && !Object.hasOwn(data, 'sortOrder')) {
+    const oldParent = current?.parentDocumentId ?? null;
+    const nextParent = Object.hasOwn(data, 'parentDocumentId') ? data.parentDocumentId ?? null : oldParent;
+    if (!current || oldParent !== nextParent) {
+      const siblings = await allRows(strapi, UIDS.category, 'draft');
+      data.sortOrder = siblings.filter((row) => row.documentId !== documentId && (row.parentDocumentId ?? null) === nextParent)
+        .reduce((max, row) => Math.max(max, Number.isSafeInteger(row.sortOrder) ? row.sortOrder : 0), -1) + 1;
+    }
+  }
   // Content Manager sends edited JSON fields as serialized text. Normalize
   // only the supplied map before validation and pass that same object to
   // native persistence. Stored snapshots and individual values stay strict.
@@ -299,6 +308,16 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
     const categoryId = clone ? '__new__' : documentId ?? '__new__';
     const defs = await definitionsFor(strapi, categoryId);
     errors.push(...validateCategory(candidate, defs, categoryId, publish));
+    const snapshot = (row: any) => ({ documentId: row.documentId, parentDocumentId: row.parentDocumentId ?? null,
+      sortOrder: row.sortOrder, publishedAt: row.publishedAt ?? null });
+    const draftCategories = await allRows(strapi, UIDS.category, 'draft');
+    errors.push(...validateCategoryHierarchy(draftCategories.map(snapshot), snapshot({ ...candidate, documentId: categoryId,
+      publishedAt: current?.publishedAt })));
+    if (publish) {
+      const publishedCategories = await allRows(strapi, UIDS.category, 'published');
+      errors.push(...validateCategoryHierarchy([...draftCategories, ...publishedCategories].map(snapshot), snapshot({ ...candidate, documentId: categoryId,
+        publishedAt: current?.publishedAt ?? 'pending-publication' }), { requirePublishedAncestors: true }));
+    }
   } else if (uid === UIDS.definition) {
     const parent = await relationCandidate(strapi, uid, 'category', data, current, UIDS.category);
     errors.push(...parent.errors);
@@ -417,10 +436,15 @@ async function validateDelete(strapi: StrapiLike, uid: string, documentId: strin
     const dependents = await sequential(['draft', 'published'] as const, async (status) =>
       (await logicalRows(strapi, childUid, status)).filter((row) => row[field]?.documentId === documentId));
     const definitions = uid === UIDS.category ? await findAll(strapi, UIDS.definition, { filters: { category: { documentId } } }) : [];
-    if (dependents.flat().length || definitions.length) {
+    const children = uid === UIDS.category ? (await sequential(['draft', 'published'] as const,
+      (status) => allRows(strapi, UIDS.category, status))).flat().filter((row) => row.documentId !== documentId && row.parentDocumentId === documentId) : [];
+    const blockers = uid === UIDS.category ? validateCategoryDelete({ children: children.length,
+      products: dependents.flat().length, definitions: definitions.length }) : [];
+    if (dependents.flat().length || definitions.length || children.length) {
       const references: CatalogErrorItem['references'] = dependents.flat().map((row) => ({ uid: childUid, documentId: row.documentId, field, status: row.publishedAt ? 'published' as const : 'draft' as const }));
+      references?.push(...children.map((row) => ({ uid: UIDS.category, documentId: row.documentId, field: 'parentDocumentId', status: row.publishedAt ? 'published' as const : 'draft' as const })));
       references?.push(...definitions.map((row) => ({ uid: UIDS.definition, documentId: row.documentId, field: 'category' })));
-      throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('documentId', 'Referenced catalog records cannot be deleted.', 'RELATIONSHIP_CONFLICT'), references }]);
+      throw await createHostValidationError(strapi.dirs.app.root, [{ ...(blockers[0] ?? issue('documentId', 'Referenced catalog records cannot be deleted.', 'RELATIONSHIP_CONFLICT')), references }]);
     }
   }
   if (uid === UIDS.definition) {
@@ -611,11 +635,18 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
       level: row.level, valueType: row.valueType, required: row.required, displayName: row.displayName, allowedValues: row.allowedValues });
   }
   const draftName = (row: any) => row.name === null ? { ...row, name: undefined } : row;
-  for (const row of after.categories) errors.push(...referencedErrors(validateCategory(draftName(row), definitions, row.documentId, false), UIDS.category, row));
+  const hierarchySnapshot = (row: any) => ({ documentId: row.documentId, parentDocumentId: row.parentDocumentId ?? null,
+    sortOrder: row.sortOrder, publishedAt: row.publishedAt ?? null });
+  for (const row of after.categories) {
+    errors.push(...referencedErrors(validateCategory(draftName(row), definitions, row.documentId, false), UIDS.category, row));
+    errors.push(...referencedErrors(validateCategoryHierarchy(after.categories.map(hierarchySnapshot), hierarchySnapshot(row)), UIDS.category, row, 'parentDocumentId'));
+  }
   for (const row of after.publishedCategories) {
     if (!categories.has(row.documentId)) errors.push({ ...issue('documentId', 'Published category lost its draft.', 'RELATIONSHIP_CONFLICT'),
       references: [{ uid: UIDS.category, documentId: row.documentId, field: 'documentId', status: 'published' }] });
     errors.push(...referencedErrors(validateCategory(row, definitions, row.documentId, true), UIDS.category, row));
+    errors.push(...referencedErrors(validateCategoryHierarchy([...after.categories, ...after.publishedCategories].map(hierarchySnapshot),
+      hierarchySnapshot(row)), UIDS.category, row, 'parentDocumentId'));
   }
   for (const row of after.publishedCollections) {
     if (!collections.has(row.documentId)) errors.push({ ...issue('documentId', 'Published collection lost its draft.', 'RELATIONSHIP_CONFLICT'),

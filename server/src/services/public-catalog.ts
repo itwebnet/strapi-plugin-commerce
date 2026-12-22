@@ -4,6 +4,7 @@ import { validateCommercial } from './commercial-validation';
 import { withReadLock } from './catalog-transaction';
 import { validateMembershipSnapshot } from './collection-service';
 import { classifyMediaMime, type CatalogMediaKind } from './catalog-integrity';
+import { orderCategorySiblings, type CategoryHierarchySnapshot } from './category-service';
 
 export type PublicMediaSource = { id?: number; mime?: string; url?: string; provider?: string; isUrlSigned?: boolean;
   alternativeText?: string | null; caption?: string | null; width?: number | null; height?: number | null };
@@ -12,7 +13,7 @@ export type PublicMediaItem = { type: CatalogMediaKind; url: string; mime: strin
 export type PublicMediaPolicy = { configuredProvider?: unknown; providerIsPrivate: boolean };
 export type PublicVariantSource = { documentId: string; sku: string; attributes?: unknown; priceAmount: string; currency: string; stock: number; media?: PublicMediaSource[]; product?: PublicProductSource };
 export type PublicProductSource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[]; category?: PublicCategorySource; variants?: PublicVariantSource[] };
-export type PublicCategorySource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[] };
+export type PublicCategorySource = CategoryHierarchySnapshot & { name: string; attributes?: unknown; media?: PublicMediaSource[]; id?: number };
 
 /** Local Upload URLs are public only when both the configured and stored provider are local and the native provider is not private. */
 export function projectPublicMedia(files: unknown, policy?: PublicMediaPolicy,
@@ -34,6 +35,33 @@ export function projectPublicMedia(files: unknown, policy?: PublicMediaPolicy,
 export function eligibleCategory(category: PublicCategorySource | undefined, definitions: AttributeDefinition[]): category is PublicCategorySource {
   return Boolean(category && typeof category.name === 'string' && category.name.trim() &&
     validateAttributeMap(category.attributes, definitions, category.documentId, 'category', true).length === 0);
+}
+
+export function eligibleCategoryChain(category: PublicCategorySource, byDocumentId: Map<string, PublicCategorySource>,
+  definitions: AttributeDefinition[]): boolean {
+  const visited = new Set<string>();
+  let current: PublicCategorySource | undefined = category;
+  while (current) {
+    if (visited.has(current.documentId) || current.publishedAt === null || !eligibleCategory(current, definitions)) return false;
+    visited.add(current.documentId);
+    const parentId = current.parentDocumentId ?? null;
+    if (parentId === null) return true;
+    current = byDocumentId.get(parentId);
+  }
+  return false;
+}
+
+export function projectCategoryTree(categories: PublicCategorySource[], mediaPolicy?: PublicMediaPolicy): any[] {
+  const byParent = new Map<string | null, PublicCategorySource[]>();
+  for (const category of categories) {
+    const parent = category.parentDocumentId ?? null;
+    byParent.set(parent, [...(byParent.get(parent) ?? []), category]);
+  }
+  const build = (parent: string | null, ancestors: Set<string>): any[] => orderCategorySiblings(byParent.get(parent) ?? [], parent)
+    .filter((category) => !ancestors.has(category.documentId))
+    .map((category) => ({ category: projectCategory(category, mediaPolicy),
+      children: build(category.documentId, new Set([...ancestors, category.documentId])) }));
+  return build(null, new Set());
 }
 
 export function eligibleVariant(variant: PublicVariantSource, definitions: AttributeDefinition[]): boolean {
@@ -78,7 +106,7 @@ async function findAll(strapi: any, uid: string, params: Record<string, unknown>
   return strapi.documents(uid).findMany(params);
 }
 
-export async function readPublicCatalog(strapi: any, kind: 'categories' | 'products' | 'product' | 'collections' | 'collection', args: { documentId?: string; limit?: number; offset?: number }): Promise<any> {
+export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categoriesTree' | 'category' | 'categoryProducts' | 'products' | 'product' | 'collections' | 'collection', args: { documentId?: string; limit?: number; offset?: number }): Promise<any> {
   return withReadLock(strapi, async () => {
     if (kind === 'collections') {
       const raw = await findAll(strapi, UIDS.collection, { status: 'published' });
@@ -101,8 +129,27 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
     for (const raw of rawCategories) {
       if (!raw.publishedAt || raw.id == null) continue;
       const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.category], { auth: null });
-      if (sanitized.documentId === raw.documentId && eligibleCategory(sanitized, definitions)) {
-        categories.set(raw.id, sanitized);
+      if (sanitized.documentId === raw.documentId && typeof sanitized.documentId === 'string') {
+        categories.set(raw.id, { ...sanitized, id: raw.id, parentDocumentId: sanitized.parentDocumentId ?? null,
+          sortOrder: sanitized.sortOrder ?? 0 });
+      }
+    }
+    const eligibleByDocumentId = new Map([...categories.values()].filter((category) =>
+      eligibleCategoryChain(category, new Map([...categories.values()].map((item) => [item.documentId, item])), definitions))
+      .map((category) => [category.documentId, category]));
+    for (const [id, category] of categories) if (!eligibleByDocumentId.has(category.documentId)) categories.delete(id);
+    const byDocumentId = new Map([...categories.values()].map((item) => [item.documentId, item]));
+    const eligibleByPhysicalId = new Map([...categories].filter(([, category]) => byDocumentId.has(category.documentId)));
+    categories.clear();
+    for (const [id, category] of eligibleByPhysicalId) categories.set(id, category);
+    if (kind === 'categoriesTree') return { data: projectCategoryTree([...categories.values()], mediaPolicy) };
+    if (kind === 'category' || kind === 'categoryProducts') {
+      const selected = byDocumentId.get(args.documentId ?? '');
+      if (!selected) return undefined;
+      if (kind === 'category') {
+        const children = orderCategorySiblings([...categories.values()], selected.documentId)
+          .map((child) => projectCategory(child, mediaPolicy));
+        return { category: projectCategory(selected, mediaPolicy), children };
       }
     }
     if (kind === 'categories') {
@@ -145,6 +192,10 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'produ
     const projected = [...products.values()].map((product) => projectProduct(product, definitions, mediaPolicy)).filter(Boolean)
       .sort((a: any, b: any) => a.documentId.localeCompare(b.documentId));
     if (kind === 'product') return projected.find((product: any) => product.documentId === args.documentId);
+    if (kind === 'categoryProducts') {
+      const direct = projected.filter((product: any) => product.category.documentId === args.documentId);
+      return paginate(direct, args.limit ?? 25, args.offset ?? 0);
+    }
     if (kind === 'collection') {
       const collection = collections.get(args.documentId ?? '')!;
       const members = projected.filter((product: any) => membershipByProduct.get(product.documentId)?.includes(collection.documentId));

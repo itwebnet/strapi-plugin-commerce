@@ -1,5 +1,92 @@
 import { issue } from './errors';
 import { validateAttributeMap, type AttributeDefinition } from './attribute-validation';
+import { normalizeCategoryParentDocumentId } from './catalog-integrity';
+
+export type CategoryHierarchySnapshot = {
+  documentId: string;
+  parentDocumentId?: string | null;
+  sortOrder?: number | null;
+  publishedAt?: string | null;
+};
+
+/** Stable sibling order for legacy snapshots and duplicate manual ranks. */
+export function orderCategorySiblings<T extends CategoryHierarchySnapshot>(rows: readonly T[], parentDocumentId: string | null): T[] {
+  return rows.filter((row) => (row.parentDocumentId ?? null) === parentDocumentId)
+    .slice().sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.documentId.localeCompare(b.documentId));
+}
+
+/** Compute only draft sibling placement changes; descendants retain their logical parent. */
+export function placeCategory<T extends CategoryHierarchySnapshot>(
+  rows: readonly T[], documentId: string, parentDocumentId: string | null, beforeSiblingDocumentId?: string,
+): Array<T & { sortOrder: number }> | undefined {
+  const moving = rows.find((row) => row.documentId === documentId);
+  if (!moving) return undefined;
+  const candidate = { ...moving, parentDocumentId };
+  if (validateCategoryHierarchy(rows, candidate).length) return undefined;
+  const sourceParent = moving.parentDocumentId ?? null;
+  const source = orderCategorySiblings(rows, sourceParent).filter((row) => row.documentId !== documentId);
+  const destination = sourceParent === parentDocumentId
+    ? source
+    : orderCategorySiblings(rows, parentDocumentId).filter((row) => row.documentId !== documentId);
+  let insertion = destination.length;
+  if (beforeSiblingDocumentId !== undefined) {
+    insertion = destination.findIndex((row) => row.documentId === beforeSiblingDocumentId);
+    if (insertion < 0 || beforeSiblingDocumentId === documentId) return undefined;
+  }
+  const next = [...destination];
+  next.splice(insertion, 0, candidate);
+  const updates = new Map<string, T & { sortOrder: number }>();
+  for (const [index, row] of source.entries()) updates.set(row.documentId, { ...row, sortOrder: index });
+  for (const [index, row] of next.entries()) updates.set(row.documentId, { ...row, parentDocumentId, sortOrder: index });
+  return [...updates.values()];
+}
+
+/** Validate one candidate against a complete logical snapshot of a single graph. */
+export function validateCategoryHierarchy(
+  snapshots: readonly CategoryHierarchySnapshot[],
+  candidate: CategoryHierarchySnapshot,
+  options: { requirePublishedAncestors?: boolean } = {},
+) {
+  const errors = [] as ReturnType<typeof issue>[];
+  const rows = new Map(snapshots.map((row) => [row.documentId, row]));
+  rows.set(candidate.documentId, candidate);
+  const parentId = normalizeCategoryParentDocumentId(candidate.parentDocumentId);
+  if (parentId === undefined || (parentId !== null && !rows.has(parentId))) {
+    errors.push(issue('parentDocumentId', 'Category parent is unavailable.', 'RELATIONSHIP_CONFLICT'));
+    return errors;
+  }
+  if (parentId !== null && parentId === candidate.documentId) {
+    errors.push(issue('parentDocumentId', 'A category cannot be its own parent.', 'RELATIONSHIP_CONFLICT'));
+    return errors;
+  }
+  if (candidate.sortOrder !== undefined && candidate.sortOrder !== null &&
+    (!Number.isSafeInteger(candidate.sortOrder) || candidate.sortOrder < 0)) {
+    errors.push(issue('sortOrder', 'Category order must be a nonnegative integer.', 'ATTRIBUTE_VALUE_INVALID'));
+  }
+  const seen = new Set([candidate.documentId]);
+  let current = parentId;
+  while (current !== null) {
+    if (seen.has(current)) {
+      errors.push(issue('parentDocumentId', 'Category hierarchy cannot contain a cycle.', 'RELATIONSHIP_CONFLICT'));
+      break;
+    }
+    seen.add(current);
+    const ancestor = rows.get(current);
+    if (!ancestor) break;
+    if (options.requirePublishedAncestors && !ancestor.publishedAt) {
+      errors.push(issue('parentDocumentId', 'Every category ancestor must be published.', 'INCOMPLETE_PUBLICATION'));
+      break;
+    }
+    current = ancestor.parentDocumentId ?? null;
+  }
+  return errors;
+}
+
+export function validateCategoryDelete(counts: { children: number; products: number; definitions: number }) {
+  return counts.children || counts.products || counts.definitions
+    ? [issue('documentId', 'Category has dependent catalog records and cannot be deleted.', 'RELATIONSHIP_CONFLICT')]
+    : [];
+}
 
 export function validateCategory(candidate: Record<string, unknown>, definitions: AttributeDefinition[], documentId: string, complete: boolean) {
   const errors = [] as ReturnType<typeof issue>[];

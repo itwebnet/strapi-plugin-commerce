@@ -1,5 +1,12 @@
 export default {
   register(app: any) {
+    app.addMenuLink({
+      to: 'plugins/commerce/category-tree',
+      icon: () => null,
+      intlLabel: { id: 'commerce.category-tree.label', defaultMessage: 'Category Tree' },
+      Component: async () => ({ default: (await import('./pages/category-tree')).default }),
+      permissions: [{ action: 'plugin::content-manager.explorer.read', subject: 'plugin::commerce.category' }],
+    });
     app.customFields.register({
       name: 'attributes-editor',
       pluginId: 'commerce',

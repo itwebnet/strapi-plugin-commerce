@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eligibleCategory, eligibleVariant, paginate, projectProduct, projectPublicMedia, readPublicCatalog } from '../../server/src/services/public-catalog';
+import { eligibleCategory, eligibleCategoryChain, eligibleVariant, paginate, projectCategoryTree, projectProduct, projectPublicMedia, readPublicCatalog } from '../../server/src/services/public-catalog';
 import { UIDS } from '../../server/src/uids';
 import catalogController from '../../server/src/controllers/catalog';
 import { apparelCategory, apparelProduct, apparelVariant, definitions } from './fixtures/catalog';
@@ -41,6 +41,67 @@ test('ordered public media projection omits inaccessible items and exposes only 
 test('invalid category or missing complete variant hides the product', () => {
   assert.equal(eligibleCategory({ ...apparelCategory, attributes: {} }, definitions), false);
   assert.equal(projectProduct({ ...apparelProduct, variants: [] }, definitions), undefined);
+});
+
+test('public tree follows parent snapshots and stable sibling ordering, while hidden ancestors hide descendants', () => {
+  const parent = { documentId: 'parent', name: 'Parent', parentDocumentId: null, sortOrder: 0, attributes: {} };
+  const child = { documentId: 'child', name: 'Child', parentDocumentId: 'parent', sortOrder: 0, attributes: {} };
+  const other = { documentId: 'other', name: 'Other', parentDocumentId: null, sortOrder: 0, attributes: {} };
+  const all = new Map([parent, child, other].map((row) => [row.documentId, row]));
+  assert.equal(eligibleCategoryChain(child, all, definitions), true);
+  assert.equal(eligibleCategoryChain(child, new Map([[child.documentId, child]]), definitions), false);
+  const tree = projectCategoryTree([other, child, parent]);
+  assert.deepEqual(tree.map((node) => node.category.documentId), ['other', 'parent']);
+  assert.deepEqual(tree[1].children.map((node: any) => node.category.documentId), ['child']);
+  assert.deepEqual(Object.keys(tree[1].category).sort(), ['attributes', 'documentId', 'media', 'name']);
+});
+
+test('new category reads return nested/detail/direct products and apply ancestor filtering before pagination', async () => {
+  const parent = { ...apparelCategory, documentId: 'parent', id: 41, parentDocumentId: null, sortOrder: 0, publishedAt: 'now', attributes: {} };
+  const child = { ...apparelCategory, documentId: 'child', id: 42, name: 'Child', parentDocumentId: 'parent', sortOrder: 0, publishedAt: 'now', attributes: {} };
+  const sibling = { ...apparelCategory, documentId: 'sibling', id: 43, name: 'Sibling', parentDocumentId: 'parent', sortOrder: 1, publishedAt: 'now', attributes: {} };
+  const p1 = { ...apparelProduct, documentId: 'p1', id: 51, category: child, attributes: {}, collectionMembershipIds: ['featured'], publishedAt: 'now', variants: undefined };
+  const p2 = { ...apparelProduct, documentId: 'p2', id: 52, category: child, attributes: {}, collectionMembershipIds: ['featured'], publishedAt: 'now', variants: undefined };
+  const variant1 = { ...apparelVariant, documentId: 'v1', id: 61, product: p1, attributes: {}, publishedAt: 'now' };
+  const variant2 = { ...apparelVariant, documentId: 'v2', id: 62, product: p2, attributes: {}, publishedAt: 'now' };
+  const rows: Record<string, any[]> = {
+    [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
+    [UIDS.category]: [parent, child, sibling],
+    [UIDS.product]: [p1, p2],
+    [UIDS.variant]: [variant1, variant2],
+    [UIDS.collection]: [{ documentId: 'featured', name: 'Featured', publishedAt: 'now' }],
+  };
+  const strapi: any = {
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx: {
+      raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined,
+    } }), savepoint: async (cb: any) => cb() },
+    documents: (uid: string) => ({ findMany: async () => rows[uid] ?? [] }),
+    contentTypes: Object.fromEntries(Object.values(UIDS).map((uid) => [uid, uid])),
+    config: { get: () => ({ provider: 'local' }) }, plugin: () => ({ provider: { isPrivate: () => false } }),
+    contentAPI: { sanitize: { output: async (row: any) => row } },
+  };
+  const tree = await readPublicCatalog(strapi, 'categoriesTree', {});
+  assert.deepEqual(tree.data.map((node: any) => node.category.documentId), ['parent']);
+  assert.deepEqual(tree.data[0].children.map((node: any) => node.category.documentId), ['child', 'sibling']);
+  const detail = await readPublicCatalog(strapi, 'category', { documentId: 'parent' });
+  assert.deepEqual(detail.children.map((category: any) => category.documentId), ['child', 'sibling']);
+  assert.deepEqual(Object.keys(detail.category).sort(), ['attributes', 'documentId', 'media', 'name']);
+  const directPage = await readPublicCatalog(strapi, 'categoryProducts', { documentId: 'child', limit: 1, offset: 1 });
+  assert.deepEqual(directPage.data.map((product: any) => product.documentId), ['p2']);
+  assert.equal(directPage.meta.hasMore, false);
+  const collectionPage = await readPublicCatalog(strapi, 'collection', { documentId: 'featured', limit: 1, offset: 0 });
+  assert.deepEqual(collectionPage.data.products.map((product: any) => product.documentId), ['p1']);
+  assert.equal(collectionPage.meta.hasMore, true);
+
+  // The published child points to a parent that is absent from the published read set.
+  rows[UIDS.category] = [{ ...child, parentDocumentId: 'unpublished-parent' }];
+  const hiddenTree = await readPublicCatalog(strapi, 'categoriesTree', {});
+  assert.deepEqual(hiddenTree.data, []);
+  assert.deepEqual((await readPublicCatalog(strapi, 'products', { limit: 1, offset: 0 })).data, []);
+  assert.equal(await readPublicCatalog(strapi, 'category', { documentId: 'child' }), undefined);
+  const hiddenCollectionPage = await readPublicCatalog(strapi, 'collection', { documentId: 'featured', limit: 1, offset: 0 });
+  assert.deepEqual(hiddenCollectionPage.data.products, []);
+  assert.equal(hiddenCollectionPage.meta.hasMore, false);
 });
 
 test('configured lists affect public eligibility without exposing definition metadata', () => {

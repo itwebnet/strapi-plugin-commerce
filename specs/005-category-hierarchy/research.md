@@ -89,14 +89,21 @@ out of scope).
 - [Version 3.5.4 source](https://github.com/minop1205/react-dnd-treeview/tree/v3.5.4)
 - [Version 3.5.4 release](https://github.com/minop1205/react-dnd-treeview/releases/tag/v3.5.4)
 - [Project documentation](https://minop1205.github.io/react-dnd-treeview/)
-- Existing plugin Admin entry and dependency declarations: `admin/src/index.ts`,
-  `package.json`, and `package-lock.json`. The package does not currently appear
-  in the manifest or lockfile.
+- `package.json` declares exact version `3.5.4`; `package-lock.json` resolves
+  that version with its registry tarball and integrity. The locked package
+  metadata declares MIT and peers `react: 18.x || 19.x`,
+  `react-dom: 18.x || 19.x`, and `react-dnd: 15.x || 16.x`. The lock resolves
+  Strapi's `react-dnd` peer to `16.0.1`, which satisfies the declared range.
+- Owner verified `npm install --package-lock-only --ignore-scripts --save-exact
+  @minoru/react-dnd-treeview@3.5.4` with Node.js `22.23.4` and npm `10.9.9`;
+  the command passed. Owner also verified `npm audit --package-lock-only
+  --omit=dev` with zero vulnerabilities.
 
-**Limits**: PLAN did not install or build the package. Peer dependency resolution,
-license metadata in the resolved package, drag/drop behavior in the supported
-Admin, accessibility and host bundling are unverified. They must be checked before
-claiming compatibility, without silently changing supported host requirements.
+**Limits**: Manifest/lock metadata and peer-range compatibility are statically
+verified, and Owner's lock-only command passed. This does not verify drag/drop
+behavior, accessibility, Admin bundling, or runtime compatibility in the
+supported Strapi host; these remain Owner VALIDATE checks. No unrelated audit
+findings or dependencies were changed.
 
 ## R4 — Public API compatibility and ancestor visibility
 
