@@ -42,7 +42,7 @@ Compose 2.22.0 or later is required. DEV image layers cache host and Commerce de
 
 The script must not checkout/reset/rebase/stash the contributor's current worktree, alter the approved remote, modify files outside task-owned temporary/artifact locations, start DEV, or perform destructive cleanup. A cleanup operation is not part of this command.
 
-Ordinary VALIDATE start must fail if no valid retained installed artifact/provenance exists; first activation uses the explicit approved-SHA update. The artifact and provenance are retained under the external VALIDATE state path, and the installed host dependencies/package are retained in a VALIDATE-only named volume. They survive down/up without rebuilding from the working tree.
+Ordinary VALIDATE start must fail if no valid retained installed artifact/provenance exists; first activation uses the explicit approved-SHA update. The artifact and provenance are retained under the external VALIDATE state path, and the installed host dependencies/package and built admin are retained in a VALIDATE-only local image; ordinary start never pulls or builds that image. They survive down/up without rebuilding from the working tree. Build the candidate image completely before replacing Strapi; do not mutate running container dependencies. DEV and VALIDATE both use HTTP healthchecks.
 
 DEV watch is active only while the native watch process runs. Stop watch with Ctrl-C before ordinary stop/down. No Yalc or custom supervisor.
 
