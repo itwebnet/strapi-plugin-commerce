@@ -7,7 +7,7 @@
 
 ## Summary
 
-Provide two independent, loopback-only Strapi/PostgreSQL Compose projects. DEV uses the pinned Plugin SDK `watch:link` flow and a Strapi development host that restarts after the completed linked package changes; VALIDATE installs a packed Commerce package built from an explicitly approved SHA, checks the installed package against the artifact, rebuilds/restarts Strapi, and waits for readiness. Use separate Compose projects, default networks, env files, and persistent database/media volumes. Use one small SHA-guarded update script only for the package build/install/provenance/readiness sequence that Compose cannot perform by itself. Update Commerce `README.md` and `AGENTS.md` without duplicating their detailed instructions.
+Provide two independent, loopback-only Strapi/PostgreSQL Compose projects. DEV uses the pinned Plugin SDK `watch:link` flow and a Strapi development host that restarts only after successful linked-package publication; VALIDATE installs a packed Commerce package built from an explicitly approved SHA, checks the installed package against the artifact, rebuilds/restarts Strapi, and waits for readiness. Use separate Compose projects, default networks, env files, and persistent database/media volumes. Use one small SHA-guarded update script only for the package build/install/provenance/readiness sequence that Compose cannot perform by itself. Update Commerce `README.md` and `AGENTS.md` without duplicating their detailed instructions.
 
 The recommended approach and tradeoffs are documented in [research.md](./research.md). This is a PLAN proposal, pending independent Architect review and Owner approval; it does not authorize implementation or runtime validation.
 
@@ -16,7 +16,7 @@ The recommended approach and tradeoffs are documented in [research.md](./researc
 **Language/Version**: Node.js 22.23.4 (repository `.nvmrc`; package engine `>=22 <23`); TypeScript 5.9.3
 **Primary Dependencies**: Strapi 5.67.0; `@strapi/sdk-plugin` 6.1.1; React/React DOM 18.3.1; Docker Compose 2.20 or later for the documented `up --wait` readiness operation (5.7.1 observed locally)
 **Storage**: PostgreSQL 17 (plan to pin `postgres:17.12-alpine3.24`); separate named PostgreSQL and uploads volumes for DEV and VALIDATE
-**Testing**: `npm run test:unit` and `npm run typecheck` remain separate. Codex may run isolated unit tests and individually inspected non-runtime source checks during IMPLEMENT. Owner runs browser, container, Strapi, HTTP, persistence, isolation, and other dynamic checks after Architect static approval and passing exact-revision unit/source checks.
+**Testing**: `npm run test:unit` and `npm run typecheck` remain separate. Codex may run isolated unit tests and individually inspected non-runtime source checks during IMPLEMENT on the host without containers. Owner runs browser, container, Strapi, HTTP, persistence, isolation, and other dynamic checks after Architect static approval and passing exact-revision unit/source checks.
 **Target Platform**: Local Linux Docker Engine with Docker Compose; host-published Strapi ports bind only to `127.0.0.1`
 **Project Type**: Strapi 5 plugin plus local Strapi development/validation hosts and Compose documentation/configuration
 **Performance Goals**: Source changes trigger SDK incremental plugin builds; no full Strapi image rebuild per source edit. VALIDATE package update is one explicit operation and waits for readiness.
@@ -42,7 +42,7 @@ The recommended approach and tradeoffs are documented in [research.md](./researc
 
 1. Add a maintained development Strapi host definition with the pinned Strapi/React versions and a deterministic host lockfile. Mount the Commerce working tree into its Node 22.23.4 container; keep `node_modules` in container-owned volumes rather than syncing host-native dependency trees.
 2. Link `strapi-plugin-commerce` using the Plugin SDK's supported Yalc flow. Run `npm run watch:link` so the existing SDK compiles `server/` and `admin/` outputs and publishes the completed package to the linked host.
-3. Keep the Strapi `develop` process under a maintained process supervisor in the same DEV service. Restart the Strapi process after the linked package publication settles; do not restart PostgreSQL. This is necessary because Strapi's plugin-development guide says server changes require a Strapi restart. The exact small supervision command and debounce are implementation details to verify during IMPLEMENT/Owner validation.
+3. Keep the Strapi `develop` process under a maintained process supervisor in the same DEV service. Restart Strapi only on confirmed successful SDK/Yalc publication of the completed package; debounce may coalesce successful events but must not substitute for publication success. Failed builds or pushes must not trigger restart or report the edit as applied. Do not restart PostgreSQL. This is necessary because Strapi's plugin-development guide says server changes require a Strapi restart. Select a maintained supervisor and a success-event mechanism supported by the pinned SDK/Yalc implementation; inspect the actual completion boundary before implementation. If no reliable boundary exists, stop for Architect review rather than relying on a timer.
 4. `docker compose up -d --wait` starts the DEV Strapi and PostgreSQL services. Compose owns start/stop/log/status. Source edits do not require a command or package reinstall. `test:unit` and `typecheck` remain separate explicit commands.
 
 ### VALIDATE
@@ -51,7 +51,8 @@ The recommended approach and tradeoffs are documented in [research.md](./researc
 2. One `scripts/commerce-validate-update.sh <full-approved-sha>` operation validates the SHA against the authorized Commerce repository, exports that commit to a task-owned temporary directory outside the worktree, requires the caller's active Node.js to match the repository `.nvmrc` (22.23.4), installs from that commit's lockfile, builds the plugin, packs it, and computes the package SHA-256. It fails before package work if the toolchain does not match. It never uses the current dirty/uncommitted working tree as package input.
 3. The same operation installs the tarball into VALIDATE, performs the Strapi host/admin build needed for the package, restarts the Strapi service without recreating or removing its data volumes, and waits for service/plugin readiness. If any stage fails, it reports failure and does not report validation success. The only temporary data removed automatically is the script's own temporary checkout; the artifact/provenance record is retained outside Git.
 4. Record the approved source SHA, package name/version, tarball SHA-256, installed-package comparison result, Strapi version, and readiness result in a non-secret provenance record. Verify installed package metadata and packed entrypoint bytes against that exact tarball before readiness is accepted. Confirm the Commerce route is registered in the Owner-run dynamic scenario; `/_health` alone proves only Strapi process readiness.
-5. No DEV watcher or Compose Watch rule targets VALIDATE. Package changes happen only through this explicit command.
+5. First VALIDATE activation requires the explicit approved-SHA update command. Subsequent ordinary starts must reuse the last successfully installed artifact and fail if it is absent or invalid; never start an empty host or rebuild from DEV. Retain the installed artifact across down/up.
+6. No DEV watcher or Compose Watch rule targets VALIDATE. Package changes happen only through this explicit command.
 
 ### Compose and persistence
 
@@ -81,7 +82,7 @@ The recommended approach and tradeoffs are documented in [research.md](./researc
 
 | Check | Prepared by | Executed by | Stage / boundary |
 |---|---|---|---|
-| SDK watch output and focused isolated unit tests | Codex | Codex | IMPLEMENT only, after PLAN approval |
+| Focused isolated unit tests (host Node, no containers) | Codex | Codex | IMPLEMENT only, after PLAN approval |
 | TypeScript typecheck and individually inspected source/document checks | Codex | Codex | IMPLEMENT only; do not use aggregate commands that run dynamic checks |
 | Compose configuration syntax and image/lockfile identity source checks | Codex | Codex | Static source checks only; `docker compose config` may be prepared, but do not launch services during PLAN |
 | DEV source edit → package rebuild/link → Strapi update → browser result, including backend and admin changes | Codex documents guarded scenario | Owner | VALIDATE after Architect static approval and exact-revision unit/source verification |
