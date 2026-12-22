@@ -40,7 +40,7 @@ esac
 
 resolved_sha="$(git -C "$repo_root" rev-parse --verify "${source_sha}^{commit}" 2>/dev/null)" || fail 'approved commit is not available locally'
 [[ "$resolved_sha" == "$source_sha" ]] || fail 'commit resolution did not match the requested full SHA'
-expected_node="$(tr -d '[:space:]' < "${repo_root}/${expected_sha_file}")"
+expected_node="$(git -C "$repo_root" show "${source_sha}:${expected_sha_file}" | tr -d '[:space:]')"
 [[ "$(node --version)" == "v${expected_node}" ]] || fail "Node.js must be v${expected_node}"
 [[ "$(npm --version)" == '10.9.9' ]] || fail 'npm must be 10.9.9'
 
@@ -84,18 +84,14 @@ compose() {
   docker compose --project-name "$project_name" --file "${repo_root}/${compose_file}" "$@"
 }
 
-compose build strapi
-compose run --rm --no-deps --entrypoint /bin/sh strapi -ec '
-  archive="$1"
-  expected_digest="$2"
-  test "$(sha256sum "$archive" | cut -d " " -f 1)" = "$expected_digest"
-  npm install --no-save --package-lock=false "$archive"
-  tar -xOzf "$archive" package/package.json | cmp - node_modules/strapi-plugin-commerce/package.json
-  for entry in dist/server/index.js dist/server/index.mjs dist/admin/index.js dist/admin/index.mjs; do
-    tar -xOzf "$archive" "package/$entry" | cmp - "node_modules/strapi-plugin-commerce/$entry"
-  done
-  npm run build
-' sh "/opt/commerce-artifacts/${artifact_name}" "$tarball_sha256"
+# Build the complete candidate image from the same committed tree and exact tarball.
+cp "$local_tarball" "$temp_root/source/commerce-validate-package.tgz"
+test "$(sha256sum "$temp_root/source/commerce-validate-package.tgz" | cut -d ' ' -f 1)" = "$tarball_sha256"
+candidate_image="commerce-strapi-validate:${source_sha}-${tarball_sha256:0:12}"
+docker build --target commerce-validate --tag "$candidate_image" \
+  --file "$temp_root/source/services/strapi-host/Dockerfile" "$temp_root/source"
+# No running container filesystem or shared dependency volume is modified.
+docker image tag "$candidate_image" commerce-strapi-validate:local
 
 provenance_tmp="${provenance_dir}/current.json.tmp"
 node - "$provenance_tmp" "$source_sha" "$package_name" "$package_version" "$tarball_sha256" "$installed_files_json" <<'NODE'
@@ -115,11 +111,7 @@ fs.writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
 NODE
 mv -f -- "$provenance_tmp" "${provenance_dir}/current.json"
 
-running="$(compose ps --status running --quiet strapi 2>/dev/null || true)"
-if [[ -n "$running" ]]; then
-  compose restart strapi
-fi
-compose up --detach --wait
+compose up --detach --wait --no-build
 compose exec --no-TTY strapi node -e "fetch('http://127.0.0.1:1337/api/commerce/catalog/categories').then((response) => process.exit(response.status === 200 ? 0 : 1)).catch(() => process.exit(1))"
 
 node - "${provenance_dir}/current.json" <<'NODE'
