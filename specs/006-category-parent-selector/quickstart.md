@@ -80,3 +80,11 @@ The selector now follows the existing Commerce page-only custom-field pattern: r
 ## VALIDATE finding — unnamed draft
 
 On source `7ae19704ec1c53d362f635dfb4ee7d61f9207167`, disposable host startup succeeded but the selector rejected the authorized tree because an existing draft had `name: null`. The client now accepts nullable names and uses `(Untitled)` for unnamed path segments, retaining structural validation and server guards. Regression unit and repeated host/UI checks are pending for the corrected revision. No database or server contract change.
+
+## Owner reduced acceptance — 2026-12-22
+
+- Tested source: `6a936803e0b4b0de02e5db5ed06a2a76d47b76fc`. Owner guarded typecheck, unit compile, three targeted isolated unit files and Git diff checks passed (`FEATURE 006 UNNAMED DRAFT FIX: PASS`).
+- Package build and host admin build passed. Installed tarball SHA-256: `f62760a15308fbe3991651d2c728c70bfbbcfc31e90381889402bf3e9fc36a6e`. Disposable host Strapi 5.67.0, Node 22.23.4, PostgreSQL 17, database `commerce_validation_002_upgrade`, loopback port 1338. Pre-upgrade backup SHA-256: `44429ef3aa019c9588ecc226a5edf751a1054e874e864fad188f4dfab69f66f3`.
+- Initial UI failure on nullable draft name corrected; rebuilt host started successfully. Owner screenshot confirms selector and existing parent display; Owner reports changed parent saves successfully.
+- Remaining dynamic scenarios were not fully executed: comprehensive path search and draft candidates, root/clear, descendant exclusion and forged writes, RBAC and unavailable-value preservation, dialog/context transitions, publication rules, Category Tree/public API regression, and comprehensive upgrade data comparison/repeat startup. These are not PASS.
+- Owner explicitly approved reduced acceptance with these limitations. No release, production deployment or ABS pin change authorized. Existing release gate #4 remains open. Next separately scoped work: simplify Commerce DEV and VALIDATE using Docker Compose. ABS Feature 001 remains paused pending Commerce integration and subsequent validation.
