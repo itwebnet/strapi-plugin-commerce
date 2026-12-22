@@ -12,16 +12,16 @@
 
 **Purpose**: Establish exact toolchain pins and a deterministic host foundation before either environment is implemented.
 
-- [ ] T001 Pin Node.js 22.23.4 and one exact compatible npm version in `services/strapi-host/Dockerfile`, and add a version guard for both. Preserve and verify the existing Commerce root pins for `@strapi/sdk-plugin` 6.1.1 and TypeScript 5.9.3 in `package.json` and `package-lock.json`; pin Strapi 5.67.0 and React/React DOM 18.3.1 in `services/strapi-host/package.json` and `services/strapi-host/package-lock.json`.
-- [ ] T002 Create the reproducible Strapi 5 host manifest, configuration, and lockfile in `services/strapi-host/package.json`, `services/strapi-host/package-lock.json`, and `services/strapi-host/config/`; verify all host dependencies install only from the committed lockfile and do not alter the Commerce root `package-lock.json`.
-- [ ] T003 Add separate non-secret DEV/VALIDATE environment templates and ignore rules in `services/strapi-host/env/dev.compose.env.example`, `services/strapi-host/env/validate.compose.env.example`, and `.gitignore`; document the external owner-only secret paths and required `0700` directory/`0600` file permissions in `specs/007-docker-compose-development-validation/quickstart.md` without adding real values to Git.
+- [X] T001 Pin Node.js 22.23.4 and npm 10.9.9 in `services/strapi-host/Dockerfile`, with runtime version guards. Verified Commerce root pins `@strapi/sdk-plugin` 6.1.1 and TypeScript 5.9.3 in package manifest/lock; pinned Strapi 5.67.0 and React/React DOM 18.3.1 in host manifest/lock.
+- [X] T002 Created the Strapi host manifest, config, and lock. `npm ci --no-audit --no-fund` completed using the host lock; root `package-lock.json` remained unchanged.
+- [X] T003 Added separate non-secret DEV/VALIDATE templates and ignore rule; documented external owner-only paths and `0700`/`0600` permissions in quickstart without real values.
 
 ## Phase 2: Foundational — shared safety and command invariants
 
 **Purpose**: Make required configuration, startup, identity, and host-port guards available before the environment workflows are completed.
 
-- [ ] T004 Document the Owner's read-only pre-start inventory for occupied ports `127.0.0.1:13477` and `127.0.0.1:13478` and existing Compose project/volume identity conflicts in `specs/007-docker-compose-development-validation/quickstart.md`; require stopping for Owner direction on any conflict and prohibit stopping, changing, or inspecting secret values from old hosts, ABS, or PROD.
-- [ ] T005 Record Docker Compose 2.20 or later as the minimum for the planned `up --wait` command, and record the exact permitted source-only verification commands and expected file-level assertions in `specs/007-docker-compose-development-validation/quickstart.md`; the checks must not invoke Docker, containers, package/runtime acceptance, or destructive operations.
+- [X] T004 Documented Owner read-only port/project/volume identity preflight and conflict stop; prohibited touching old hosts, ABS, PROD, or secret values.
+- [X] T005 Recorded Compose 2.20 minimum and permitted source-only verification commands/assertions; no Docker or runtime command is included in Codex checks.
 
 ## Phase 3: User Story 1 — DEV source-linked browser loop (Priority: P1)
 
@@ -29,8 +29,8 @@
 
 **Independent Test**: Owner starts DEV after the gates, changes a tracked plugin source file, observes successful SDK/Yalc publication followed by Strapi restart and the expected browser result; a controlled build or publication failure produces no Strapi restart. PostgreSQL remains running and DEV data remains available.
 
-- [ ] T006 [US1] Add the pinned Yalc tool to the deterministic DEV host manifest and lock in `services/strapi-host/package.json` and `services/strapi-host/package-lock.json`; record its exact version and make its executable available to the Commerce `npm run watch:link` process without changing the product package manifest.
-- [ ] T007 [P] [US1] Before implementing any DEV restart supervisor, inspect the exact pinned `@strapi/sdk-plugin` 6.1.1 and Yalc source/CLI implementation and record in `specs/007-docker-compose-development-validation/research.md` the reliable successful-publication completion signal, its failure behavior, and the exact watcher boundary. If the source exposes no reliable signal that distinguishes successful Yalc publication from build/push failure, STOP this feature for independent Architect Review; do not implement a timer-only or log-string-only restart trigger.
+- [X] T006 [US1] Added Yalc 1.0.0-pre.53 to the deterministic host manifest and lock; exposed `/opt/commerce-host/node_modules/.bin` in the host image PATH without changing the Commerce product manifest.
+- [X] T007 [US1] Inspected exact SDK/Yalc sources and recorded watcher and failure behavior in research. Gate result is BLOCKED because no reliable actual-publication completion signal is exposed; implementation stopped for independent Architect Review as required.
 - [ ] T008 [P] [US1] Create `compose.dev.yaml` for the independent `commerce-dev` project with the pinned Strapi host, Commerce source mount, exact PostgreSQL image `postgres:17.12-alpine3.24`, health dependency, DEV-only persistent database and media volumes, DEV env file, and exactly `127.0.0.1:13477` as its published Strapi endpoint; do not publish PostgreSQL.
 - [ ] T009 [US1] Implement the DEV process supervisor and its successful-publication event handling in `services/strapi-host/scripts/dev-watch-and-restart.mjs` and `services/strapi-host/package.json`; consume the success signal established by T007, coalesce successful updates safely, and never restart Strapi after a failed build or Yalc push. Keep PostgreSQL outside the restart path.
 - [ ] T010 [US1] Update DEV operator commands, purpose, persistence, browser steps, failure behavior, and Codex/Owner boundaries in `specs/007-docker-compose-development-validation/contracts/operations.md`, `specs/007-docker-compose-development-validation/quickstart.md`, `README.md`, and `AGENTS.md`; keep ABS `AGENTS.md` unchanged.

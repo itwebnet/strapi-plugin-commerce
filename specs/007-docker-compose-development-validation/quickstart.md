@@ -1,6 +1,6 @@
 # Feature 007 Operations and Owner Validation Guide
 
-**Status**: PLAN proposal. These commands are for later implementation/Owner validation and were not run during PLAN. Follow the normal SDD gate: exact implementation SHA must receive Architect static approval and required Codex unit/source verification before any Owner dynamic validation.
+**Status**: IMPLEMENT checkpoint blocked at T007 pending independent Architect Review. T001–T006 prerequisite work is complete. No Compose, Strapi, database, integration, E2E, or runtime check was run by Codex. The Owner dynamic validation matrix below remains open.
 
 ## Purpose and responsibilities
 
@@ -12,15 +12,27 @@
 
 ## One-time safe prerequisites
 
-1. Use the project toolchain: Node.js `22.23.4` from `.nvmrc`, npm lockfiles from the project. Use Docker Compose 2.20 or later for the documented `up --wait` readiness operation.
+1. Use the project toolchain: Node.js `22.23.4` from `.nvmrc` and npm `10.9.9` in the host image. Use Docker Compose 2.20 or later for the documented `up --wait` readiness operation.
 2. Before starting either new project, perform only a read-only inventory of currently running Compose projects/containers and listening host ports. Do not stop or reconfigure any old manual Strapi/PostgreSQL host. If `13477` or `13478` is occupied, do not start; ask the Owner to resolve the port assignment.
 3. Provision separate owner-only config files outside Git:
 
    - `$HOME/.local/share/itwebnet/secrets/strapi-plugin-commerce/dev/compose.env`
    - `$HOME/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/compose.env`
 
-   Directories must be mode `0700`, files `0600`, and owned by the operating user. The files contain synthetic local DB/Strapi values only. Never print their content, put values in command arguments/logs/chat, or reuse credentials from another project/environment. The Compose files read different files. If provisioning rules require an existing Runbook, stop and follow it; this guide does not provision real or production secrets.
+   Directories must be mode `0700`, files `0600`, and owned by the operating user. The files contain synthetic local DB/Strapi values only. Never print their content, put values in command arguments/logs/chat, or reuse credentials from another project/environment. The Compose files read different files. If provisioning rules require an existing Runbook, stop and follow it; this guide does not provision real or production secrets. Non-secret templates are maintained at `services/strapi-host/env/dev.compose.env.example` and `services/strapi-host/env/validate.compose.env.example`; keep real files outside Git at the listed paths.
 4. Do not copy data or media from `.commerce-validation.*`, ABS, or PROD. New Compose projects start with new, empty volumes. Old hosts and their data/processes remain untouched.
+
+Before startup, inspect only whether `127.0.0.1:13477` or `127.0.0.1:13478` is occupied and whether the proposed Compose project/volume identities already exist. This is a read-only Owner preflight. If there is a port or identity conflict, stop and ask the Owner for direction. Do not inspect secret values or stop/change old hosts, ABS, or PROD.
+
+## IMPLEMENT source-only verification boundary
+
+The following are permitted for Codex on the host after implementation: `npm run test:unit`, `npm run typecheck`, `git diff --check`, and individually inspected static/document checks. Expected source assertions include exact Node/npm/Strapi/React/PostgreSQL pins; separate external DEV/VALIDATE env paths; loopback-only ports; independent project/network/database/media names; no PostgreSQL host port; no destructive volume flags; and the exact-SHA-only VALIDATE update path. These checks must read source or run isolated unit tests only. Do not invoke Docker/Compose, containers, Strapi, PostgreSQL, package/runtime acceptance, browser checks, or aggregate scripts that could invoke those operations.
+
+## T007 IMPLEMENT gate and current checkpoint
+
+The exact-source review is recorded in [`research.md`](./research.md#t007-gate-exact-sdk-and-yalc-completion-signal). SDK `watch:link` exposes only a nodemon `restart` event before `yalc push --changed` runs. Yalc 1.0.0-pre.53 can exit 0 when `--changed` skips publishing identical content, so CLI success alone does not confirm that a package was published. No DEV supervisor or Compose definition was implemented. Implementation stopped here for independent Architect Review; T008 onward remain not started.
+
+Prerequisite evidence: under Node `v22.23.4` / npm `10.9.9`, host lockfile generation completed and `npm ci --no-audit --no-fund` completed (“added 1474 packages”). The root Commerce `package-lock.json` was not changed. npm reported deprecated transitive dependencies including `@koa/router@12.0.2`; this is recorded as install output, not treated as a feature requirement change. No Docker or service was invoked.
 
 ## Start both environments
 

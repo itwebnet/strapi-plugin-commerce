@@ -6,6 +6,7 @@ build/
 coverage/
 *.log
 .env*
+services/strapi-host/env/*.compose.env
 .DS_Store
 Thumbs.db
 *.tmp

@@ -20,6 +20,16 @@
 - Plan choice: use SDK `watch:link` for package compilation/link updates and a small maintained process-supervision command in the DEV Strapi service to restart only Strapi only after confirmed successful linked-package publication. Keep PostgreSQL running. This avoids manual reinstall and whole-host image rebuilds. The exact successful-publication signal must be established by source inspection before implementation; debounce alone is insufficient. Failed compilation/publication must not trigger a restart. Owner verifies the behavior during VALIDATE.
 - Compose Watch requires Compose 2.22.0 or later and supports source sync/restart/rebuild actions. It does not execute the plugin SDK build and Yalc publication as one ordered step. A source-triggered Strapi restart can race a running plugin build/publication; a full service image rebuild on every edit adds unnecessary work. Compose Watch is researched but not selected for the primary SDK-to-Strapi update path. Compose remains the service lifecycle manager.
 
+### T007 gate: exact SDK and Yalc completion signal
+
+Inspected the installed package sources for exact versions `@strapi/sdk-plugin` 6.1.1 and Yalc 1.0.0-pre.53. No tests or runtime commands were run for this inspection.
+
+- SDK source `node_modules/@strapi/sdk-plugin/dist/index-CFvCHjAG.js`, `action$2` for `watch:link`, watches `./dist` for `ts,js,png,svg,gif,jpeg,css` and configures nodemon `exec: "yalc push --changed"`. Its `restart` listener logs “Pushing new yalc package...” when the child is launched; it does not indicate completion. The SDK only handles nodemon `quit`, `restart`, and `crash` and exposes no successful-child-exit handler or post-publication callback.
+- Yalc source `services/strapi-host/node_modules/yalc/src/yalc.js` returns `publishPackage(...)` from its `push` handler. `src/publish.js` awaits store copy and, for `--push`, each `updatePackages` operation before returning; rejected operations propagate as command failure. However, `src/copy.js` returns `false` when `--changed` finds the same package signature, and `src/publish.js` then returns normally without publishing. So exit code 0 distinguishes command failure from successful command completion, but not actual publication from a successful no-op. Yalc exposes no structured publication result to the SDK watcher.
+- Exact boundary: SDK build writes `dist`; nodemon sees a watched output change and starts `yalc push --changed`; this pre-execution restart notification is the only SDK event. Yalc completes or fails independently afterward. Neither the SDK event nor a zero exit status alone is a reliable “new package was published” signal for this supervisor contract.
+
+**T007 result: BLOCKED.** The pinned sources do not expose a reliable signal confirming actual successful publication to the existing SDK watcher. Do not implement the DEV restart supervisor or proceed with T008 or later tasks until independent Architect Review resolves this gate. A timer or output-string parser would not resolve the missing signal and is prohibited by the approved task.
+
 ## Environment and dependency compatibility
 
 | Component | Selected pin | Evidence / compatibility |
