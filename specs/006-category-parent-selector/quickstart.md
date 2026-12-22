@@ -72,3 +72,7 @@ Run all steps through the native Content Manager unless a step explicitly refers
 7. Upgrade a disposable host containing existing categories using the guarded procedure above. Verify all existing parent values and records survive schema synchronization and a repeat startup. Follow the existing Category Hierarchy upgrade acceptance guide for baseline snapshots and evidence.
 
 Owner records actual commands, results, full source SHA, artifact identity, environment identity, and any failures for Architect evaluation. These checks are pending until Owner executes them after the review gate.
+
+## Architect correction — pending verification
+
+The selector now follows the existing Commerce page-only custom-field pattern: relation dialogs retain the value and direct the administrator to the category page. Candidate state is bound to the current editor identity; previous options are unavailable immediately when that identity changes. Disabled form callbacks cannot write a parent. Owner VALIDATE must verify dialog value preservation and switching between category pages while a tree request is pending, including delayed responses. Repeat the listed isolated unit/source checks for the corrected SHA before dynamic validation.
