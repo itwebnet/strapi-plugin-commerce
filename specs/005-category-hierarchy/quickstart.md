@@ -55,7 +55,10 @@ exact-revision unit/source success.
    collapse branches; save and reopen. Confirm sibling order persists.
 2. Drag a category with descendants to another parent. Confirm the whole subtree
    moves, existing products/definitions remain attached, and the moved category
-   is appended to the destination siblings. Manually reorder roots and children.
+   is appended to the destination siblings. Manually reorder roots and children;
+   confirm affected drafts change together or not at all. Verify a same-parent
+   reorder does not change public sibling order before explicit publication of
+   the affected categories.
 3. Verify a proposed self-parent and descendant-parent cycle fail with no partial
    state change. Verify missing parent and deletion of a category with children,
    products or definitions are rejected.
@@ -94,7 +97,10 @@ categories/products or leak their IDs, names or counts.
 
 1. Use a restricted account to attempt read, move, reorder, publish and delete
    operations across records/fields it cannot access. Verify server denial and no
-   protected data or identifiers in responses/errors.
+   protected data or identifiers in responses/errors. Call the internal tree
+   placement endpoint directly without rights to a sibling, destination or
+   parent/order field: reject the entire operation, leaving all draft ranks and
+   parents unchanged.
 2. Apply record conditions that hide part of a sibling list. Verify the UI does
    not offer unsafe ordering and server operations reject moves that would alter
    hidden siblings.

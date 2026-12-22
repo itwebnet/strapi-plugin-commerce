@@ -108,7 +108,10 @@ Use logical documentId, never a physical snapshot row ID, for the parent. No nat
 self-relation is added. Existing roots receive deterministic order based on a
 stable existing identity (documentId ascending) without changing public legacy
 response fields. New/moved categories append to the target sibling list; manual
-reordering changes only sibling order.
+reordering changes only sibling order. The server computes changed sibling draft
+ranks under the existing lock, without touching published ranks. For a manual
+reorder involving multiple categories, public order changes only as each affected
+category is explicitly published; no implicit publication of sibling drafts.
 
 Draft writes affect only draft values. Publish validates the complete resulting
 published tree, including parent existence, no self/indirect cycles, and published
@@ -144,9 +147,15 @@ returned field. Apply native record conditions and output sanitation. A partiall
 visible sibling set cannot be reordered or moved in a way that changes hidden
 records; return only authorized information and reject unsafe operations without
 revealing hidden IDs, names or relations. UI permissions are not a security
-boundary. If required for atomic tree operations, use a narrowly scoped internal
-Admin endpoint that calls the existing mutation boundary; it must not create a
-second role system or a general write bypass.
+boundary. Use one narrowly scoped, authenticated internal Admin tree read and placement
+command, defined in [contracts/administration.md](contracts/administration.md).
+A placement changes one category's draft parent and the draft ranks of affected
+source/destination siblings in a single existing catalog transaction. All writes
+call guarded native Document Service operations, not direct Query Engine or
+published-row updates. The server derives complete sibling lists, checks native
+record/field/action permissions and conditions for every affected entry, and
+rejects incomplete authorization or stale/invalid placement atomically. No
+second role system or general write API is added.
 
 ### Public API and visibility
 
@@ -187,7 +196,8 @@ specs/005-category-hierarchy/
 ├── research.md
 ├── data-model.md
 ├── contracts/
-│   └── openapi.yaml
+│   ├── openapi.yaml
+│   └── administration.md
 └── quickstart.md
 ```
 

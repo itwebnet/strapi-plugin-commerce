@@ -150,6 +150,13 @@ identities and fields).
 creation/sanitization boundary and Feature 002/003 admin contracts. Owner-approved
 Feature 005 security decisions define per-record and per-field checks.
 
+**Design consequence**: Sibling ordering can modify several Category draft
+snapshots. An admin tree command must therefore compute its affected set on the
+server, authorize each record/field and execute guarded Document Service updates
+under one outer catalog lock/transaction. The bounded command is specified in
+[contracts/administration.md](contracts/administration.md); publishing those
+changed categories remains explicit and independent.
+
 **Limits**: Exact native record-condition behavior with the future internal tree
 operation is not implemented or runtime tested. Owner RBAC/non-disclosure
 acceptance is required.

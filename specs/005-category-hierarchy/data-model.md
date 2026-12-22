@@ -40,7 +40,11 @@ relation, secondary hierarchy table or physical row identifier is introduced.
    absent legacy values as zero, then comparing `documentId`; no backfill is
    needed to establish that order.
 7. New/moved categories append to the destination sibling sequence. Manual
-   reorder changes category sibling order only.
+   reorder changes category sibling order only. Recompute affected draft sibling
+   ranks atomically using the guarded Document Service under the existing lock;
+   existing published ranks remain unchanged until each affected Category is
+   explicitly published. For legacy null ranks, sort deterministically by
+   documentId before assigning draft ranks.
 8. Delete rejects any Category with children, associated Products, or attribute
    definitions. No cascade or reassignment occurs.
 9. All supported writes preserve native D&P boundaries and execute through the
