@@ -13,23 +13,23 @@
 
 ## Requirement Completeness
 
-- [x] No `[NEEDS CLARIFICATION]` markers remain; seven explicit questions are reserved for the CLARIFY stage
-- [ ] Requirements are testable and unambiguous — the approved core behavior is testable; deletion, uniqueness, required fields, mode edits, unpublished assignment, detach scope, and failure consistency remain Owner decisions
+- [x] No `[NEEDS CLARIFICATION]` markers remain; all seven Owner answers are recorded under Clarifications
+- [x] Requirements are testable and unambiguous — all seven previously open decisions are recorded in the Clarifications section
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios for approved requirements are defined
-- [x] Edge cases are identified, with unresolved outcomes called out
+- [x] Edge cases are identified and specified
 - [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria — the approved requirements do; seven deferred decisions need resolution in CLARIFY before planning
+- [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria — outcomes are defined; evaluation depends on resolving the seven CLARIFY questions and later implementation/validation
+- [x] Feature meets measurable outcomes defined in Success Criteria
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- SPECIFY is complete for the Owner-approved requirements. The seven questions in `spec.md` are deliberately deferred to CLARIFY; they are not answered by assumptions here.
-- Proceed to CLARIFY before PLAN. No PLAN, TASKS, implementation, runtime check, or Feature 007 T025 validation was performed or claimed.
+- All seven Owner decisions are recorded in `spec.md` and incorporated into functional requirements, acceptance scenarios, edge cases, and measurable outcomes.
+- CLARIFY is complete. PLAN and TASKS have not been started. No implementation, runtime check, or Feature 007 T025 validation was performed or claimed.

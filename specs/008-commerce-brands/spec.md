@@ -8,6 +8,18 @@
 
 **Input**: User description: "Add universal Commerce brand management independent of product categories and storefronts, with publication behavior, public brand and product-by-brand access, preserving existing catalog contracts and excluding ABS and frontend changes."
 
+## Clarifications
+
+### Session 2026-12-22
+
+- Q: What should happen when an administrator physically deletes a brand? → A: Clear its product associations regardless of its unpublish behavior; preserve products, product data, and each product's own publication status.
+- Q: What uniqueness rules apply to brand names and slugs? → A: Both are globally unique within Commerce, ignoring letter case and leading or trailing whitespace.
+- Q: Which brand fields are required? → A: Name and slug are required for publication; logo and description are optional.
+- Q: May an administrator change the unpublish behavior of an unpublished brand? → A: Yes; the new behavior applies immediately, and associations removed earlier are not restored.
+- Q: May products be associated with an unpublished brand? → A: Yes for Keep products visible and Hide products; products associated under Hide products remain hidden. No for Detach products until the brand is published.
+- Q: Which product versions are affected by Detach products? → A: Remove associations from both draft and published product versions while preserving products, their data, and their publication statuses.
+- Q: What happens if removing associations fails partway through unpublishing a brand? → A: Roll back the entire operation; the brand and all associations retain their original state.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Manage brands and associate products (Priority: P1)
@@ -24,6 +36,11 @@ A Commerce administrator creates and maintains a brand with a name, slug, logo, 
 2. **Given** a product with no brand, **When** an administrator associates one brand, **Then** the product has that brand; when the administrator removes the association, the product has no brand.
 3. **Given** products in different categories, **When** an administrator associates them with the same brand, **Then** the brand is associated with products in both categories.
 4. **Given** a product already associated with a brand, **When** an administrator associates a different brand, **Then** the product has no more than one brand.
+5. **Given** two brands whose names or slugs differ only by letter case or leading/trailing whitespace, **When** an administrator tries to save the second value, **Then** the globally unique value is rejected.
+6. **Given** a brand with a name and slug, **When** it is published without a logo or description, **Then** publication is allowed; when either name or slug is absent, publication is not allowed.
+7. **Given** an unpublished brand in Keep products visible or Hide products mode, **When** an administrator associates a product with it, **Then** the association is allowed and Hide products keeps the associated product hidden.
+8. **Given** an unpublished brand in Detach products mode, **When** an administrator tries to associate a product, **Then** the association is not allowed until the brand is published.
+9. **Given** a brand with associated products, **When** an administrator physically deletes the brand, **Then** all product associations are cleared and products, product data, and product publication statuses are preserved.
 
 ---
 
@@ -42,6 +59,10 @@ A Commerce administrator publishes or unpublishes a brand and selects one of thr
 3. **Given** a brand using Hide products, **When** it is published again, **Then** associated products can become accessible again if all other public-availability conditions are met.
 4. **Given** a brand using Detach products, **When** it is unpublished, **Then** associations are removed and products remain; publishing the brand again does not restore those associations.
 5. **Given** a published brand, **When** it is unpublished under any behavior, **Then** the unpublished brand itself is not displayed to buyers.
+6. **Given** an unpublished brand, **When** an administrator changes its unpublish behavior, **Then** the new behavior applies immediately and no previously removed association is restored.
+7. **Given** a brand in Detach products mode with draft and published product versions associated, **When** the brand is unpublished, **Then** associations are removed from both versions while products, data, and statuses remain.
+8. **Given** removing one of several product associations fails during brand unpublication, **When** the operation finishes, **Then** the brand and every association remain in their original state.
+9. **Given** an unpublished brand in Keep products visible or Hide products mode, **When** a buyer requests associated product information, **Then** only the selected mode's product visibility behavior applies and the unpublished brand is not displayed.
 
 ---
 
@@ -60,6 +81,7 @@ A buyer or consuming application can discover published brands, view a specific 
 3. **Given** a published brand associated with otherwise-public products in multiple categories, **When** a buyer requests products for that brand, **Then** the eligible associated products are returned across those categories.
 4. **Given** a product associated with a published brand, **When** the product is returned publicly, **Then** the published brand is displayed with it.
 5. **Given** a product with no brand, **When** the product is returned publicly, **Then** it remains available according to its existing catalog behavior and no brand is required.
+6. **Given** a published brand with associated products, **When** a buyer requests its products, **Then** eligible products from across categories are returned and reflect the selected brand visibility behavior.
 
 ---
 
@@ -70,52 +92,50 @@ A buyer or consuming application can discover published brands, view a specific 
 - Republish must not restore associations removed by Detach products.
 - Products without brands must remain valid and retain existing public behavior.
 - Brand associations must work across category boundaries and must not change existing category, collection, variant, or media behavior.
-- Physical deletion, uniqueness, required fields, edits to unpublished brands, association to unpublished brands, the scope of detach, and failure consistency are open Owner decisions listed below; no behavior is assumed for them in this specification.
+- Physical deletion clears brand associations without deleting or changing products or their own publication statuses.
+- Name and slug comparisons for global uniqueness ignore case and leading/trailing whitespace.
+- Publishing requires a name and slug; logo and description may be absent.
+- Changing the mode of an unpublished brand applies immediately and never restores previously detached associations.
+- Association to an unpublished brand is allowed in Keep products visible and Hide products modes, but prohibited in Detach products mode.
+- Detach products removes associations from draft and published product versions while preserving product data and publication statuses.
+- Failed association removal during unpublication leaves the brand and all associations in their initial state.
 
 ## Requirements
 
 ### Functional Requirements
 
 - **FR-001**: Commerce MUST provide Brand as an independent Commerce entity, not scoped to a product category or a particular storefront.
-- **FR-002**: Administrators MUST be able to create and manage a brand's name, slug, logo, and description through the standard Strapi administration experience.
+- **FR-002**: Administrators MUST be able to create and manage a brand's name, slug, logo, and description through the standard Strapi administration experience. Name and slug MUST be globally unique within Commerce, ignoring case and leading/trailing whitespace. Name and slug MUST be present for publication; logo and description are optional.
 - **FR-003**: A product MUST be allowed to have no brand or one brand. One brand MUST be associable with products from different categories.
 - **FR-004**: Administrators MUST be able to publish and unpublish a brand.
-- **FR-005**: Each brand MUST have exactly one mutually exclusive behavior for brand unpublication: Keep products visible, Hide products, or Detach products. Keep products visible MUST be the default.
-- **FR-006**: Under Keep products visible, unpublishing a brand MUST preserve its product associations, keep otherwise-public associated products available, and prevent the unpublished brand from being displayed to buyers.
-- **FR-007**: Under Hide products, unpublishing a brand MUST preserve associations, hide associated products, and leave the products' own publication status unchanged. Republishing the brand MUST allow those products to become available again when all other public-availability conditions are met.
-- **FR-008**: Under Detach products, unpublishing a brand MUST remove product associations while preserving products. Republishing the brand MUST NOT restore removed associations.
+- **FR-005**: Each brand MUST have exactly one mutually exclusive behavior for brand unpublication: Keep products visible, Hide products, or Detach products. Keep products visible MUST be the default. Administrators MAY change the behavior while the brand is unpublished; the new behavior MUST apply immediately and MUST NOT restore associations removed earlier.
+- **FR-006**: Under Keep products visible, unpublishing a brand MUST preserve its product associations, keep otherwise-public associated products available, and prevent the unpublished brand from being displayed to buyers. Products MAY be associated with an unpublished brand in this mode.
+- **FR-007**: Under Hide products, unpublishing a brand MUST preserve associations, hide associated products, and leave the products' own publication status unchanged. Republishing the brand MUST allow those products to become available again when all other public-availability conditions are met. Products MAY be associated with an unpublished brand in this mode and MUST remain hidden while associated with it.
+- **FR-008**: Under Detach products, unpublishing a brand MUST remove associations from both draft and published product versions while preserving products, their data, and publication statuses. Products MUST NOT be associated with an unpublished brand in this mode. Republishing the brand MUST NOT restore removed associations.
 - **FR-009**: The public Commerce experience MUST support retrieving published brands, retrieving information for a specific brand, and retrieving eligible products associated with a selected brand.
 - **FR-010**: Public product information MUST display an associated brand when that brand is published. An unpublished brand MUST NOT be displayed to buyers.
 - **FR-011**: Products without a brand MUST remain valid and retain their existing behavior.
 - **FR-012**: Brand capability MUST preserve existing catalog, category, collection, variant, and media contracts and behavior outside the brand-specific outcomes defined here.
 - **FR-013**: ABS and frontend changes are outside this feature's scope; ABS is a future consumer of the public Commerce capability.
-
-### Questions for CLARIFY
-
-The following decisions are intentionally unresolved in SPECIFY and must be discussed during CLARIFY. They do not change the Owner-approved requirements above.
-
-1. **Physical deletion**: What should happen when an administrator physically deletes a brand, including its product associations?
-2. **Uniqueness**: Must brand name and slug be unique, and what scope and comparison rules apply?
-3. **Required fields**: Are logo and description required when creating or publishing a brand?
-4. **Mode edits**: May an administrator change the unpublish behavior while the brand is already unpublished, and when would the new behavior take effect?
-5. **Unpublished assignment**: May an administrator associate a product with a brand that is unpublished?
-6. **Detach scope**: When Detach products runs, does it remove associations from draft products, published products, or both?
-7. **Failure consistency**: What consistency outcome is required if removal of associations fails partway through unpublishing a brand?
+- **FR-014**: Physically deleting a brand MUST clear its product associations regardless of the brand's unpublish behavior while preserving products, their data, and their own publication statuses.
+- **FR-015**: If removal of any association fails during brand unpublication, the entire operation MUST be rolled back so the brand and all associations retain their original state.
 
 ## Key Entities
 
-- **Brand**: An independent Commerce entity with a name, slug, logo, description, publication state, and one unpublish behavior.
+- **Brand**: An independent Commerce entity with a globally unique name and slug, optional logo and description, publication state, and one unpublish behavior. Name and slug are required for publication.
 - **Product**: An existing Commerce catalog entity that may have zero or one associated brand and retains its own publication state.
 
 ## Success Criteria
 
 ### Measurable Outcomes
 
-- **SC-001**: In all acceptance cases for brand administration, an administrator can create and maintain the four stated brand information fields through the standard administration experience.
-- **SC-002**: In all association cases, a product has either zero or one brand, and one brand can be associated with products in at least two different categories.
-- **SC-003**: In all three unpublication behavior cases, buyer visibility, association retention or removal, product preservation, and product publication state match the selected behavior; republishing follows the specified restoration rules.
+- **SC-001**: In all brand administration acceptance cases, brand name and slug are required for publication, are unique across Commerce when compared without case or surrounding whitespace, and logo and description may be omitted.
+- **SC-002**: In all association cases, each product has zero or one brand, one brand can be associated with products in at least two categories, and association to an unpublished brand follows the selected mode's rule.
+- **SC-003**: In all three unpublication behavior cases, buyer visibility, association retention or removal across draft and published product versions, product preservation, and product publication status match the selected behavior; republishing follows the specified restoration rules.
 - **SC-004**: In all public-access cases, published brands and eligible brand products are available, unpublished brands are not displayed, and a published brand is shown on an associated product.
 - **SC-005**: In regression cases for products without brands and existing catalog, category, collection, variant, and media behavior, outcomes remain consistent with their pre-feature contracts.
+- **SC-006**: In all physical deletion cases, all brand associations are cleared while products, their data, and their own publication statuses remain unchanged.
+- **SC-007**: In every simulated association-removal failure during unpublication, the complete operation rolls back and the brand and every association retain their initial state.
 
 ## Assumptions
 
