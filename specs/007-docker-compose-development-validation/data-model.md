@@ -27,7 +27,7 @@
 
 ```text
 DEV:       stopped --Compose up--> starting --DB healthy + Strapi ready--> running
-running --Commerce source edit--> SDK build/link --> Strapi restart --> running
+running --Commerce source edit--> SDK build/link success --> Strapi restart --> running
 running --Compose stop/down--> stopped (data retained)
 
 VALIDATE:  stopped/running --explicit approved-SHA update--> building
@@ -36,5 +36,7 @@ starting --installed artifact matches + Strapi/plugin ready--> running at record
 any update failure --> failed/incomplete (data retained; no success claim)
 running --Compose stop/down--> stopped at recorded SHA (data retained)
 ```
+
+DEV build/publication failure does not trigger a Strapi restart. VALIDATE first activation requires an explicit approved-SHA update; subsequent starts require the retained successfully installed artifact, including after down/up.
 
 An invalid/unapproved SHA fails before package installation or VALIDATE service mutation. A missing required secret or port collision blocks startup. No lifecycle state implies a cleanup or data transfer.
