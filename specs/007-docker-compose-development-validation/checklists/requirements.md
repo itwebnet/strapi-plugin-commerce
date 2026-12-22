@@ -1,6 +1,6 @@
 # Requirements Checklist: Docker Compose Development and Validation
 
-**Purpose**: Review completeness, clarity, consistency, measurable acceptance, and scope of the Feature 007 requirements before PLAN.
+**Purpose**: Review completeness, clarity, consistency, measurable acceptance, and scope of the Feature 007 requirements through PLAN.
 **Created**: 2026-12-22
 **Feature**: [spec.md](../spec.md)
 
@@ -18,10 +18,10 @@
 
 ## Requirement Clarity
 
-- [ ] CHK006 Is “simple” made objectively assessable through a bounded number or form of documented operations? [Ambiguity, Spec §FR-004, §SC-001]
+- [x] CHK006 Is “simple” made objectively assessable through a bounded number or form of documented operations? [Ambiguity, Spec §FR-004, §SC-001]
 - [x] CHK007 Is “quick check” defined by the exact change feedback and success signal contributors need? [Ambiguity, Spec §FR-001, §FR-007]
 - [x] CHK008 Is “ordinary update” sufficiently clear about package/source changes, service recreation, and data retention? [Ambiguity, Spec §FR-005, §Assumptions]
-- [ ] CHK009 Are “separate” configuration and data boundaries defined, including shared host resources such as ports and named storage? [Clarity, Spec §FR-003, §SC-002, §SC-005]
+- [x] CHK009 Are “separate” configuration and data boundaries defined, including shared host resources such as ports and named storage? [Clarity, Spec §FR-003, §SC-002, §SC-005]
 - [x] CHK010 Is it clear how a contributor determines that a built package, rather than a development source tree, is the subject of VALIDATE? [Clarity, Spec §FR-008]
 
 ## Requirement Consistency
@@ -34,7 +34,7 @@
 ## Acceptance Criteria Quality
 
 - [x] CHK015 Can each success criterion be objectively observed without presupposing a Compose file layout or rebuild mechanism? [Measurability, Spec §Success Criteria]
-- [ ] CHK016 Does the data-retention criterion define how retained database and uploaded-file data will be compared before and after updates? [Measurability, Spec §SC-003]
+- [x] CHK016 Does the data-retention criterion define how retained database and uploaded-file data will be compared before and after updates? [Measurability, Spec §SC-003, §SC-009]
 - [x] CHK017 Are failure and incomplete outcomes measurable for readiness, package absence, and unsuccessful checks? [Acceptance Criteria, Spec §FR-006, §FR-009, §SC-004]
 
 ## Scenario and Edge Case Coverage
@@ -42,12 +42,12 @@
 - [x] CHK018 Are first-time setup, routine edit/check, stop/restart, and package validation flows all represented with independent acceptance scenarios? [Coverage, Spec §User Scenarios]
 - [x] CHK019 Are environment-specific configuration failures, service readiness failures, and package build failures covered with explicit expected outcomes? [Coverage, Spec §Edge Cases]
 - [x] CHK020 Are update failure and recovery requirements adequate to show that retained data is not silently lost? [Edge Case, Spec §Edge Cases]
-- [ ] CHK021 Are concurrent or interleaved DEV and VALIDATE operations addressed sufficiently to establish isolation? [Gap, Spec §FR-003]
+- [x] CHK021 Are concurrent or interleaved DEV and VALIDATE operations addressed sufficiently to establish isolation? [Gap, Spec §FR-003, §FR-017]
 
 ## Dependencies and Assumptions
 
-- [ ] CHK022 Are dependencies on the existing Commerce service requirements, package build process, and supported Strapi/PostgreSQL versions identified and validated? [Dependency, Spec §Assumptions, Research Context]
-- [ ] CHK023 Is the assumption that synthetic data is sufficient for all intended package checks confirmed? [Assumption, Spec §Assumptions]
+- [x] CHK022 Are dependencies on the existing Commerce service requirements, package build process, and supported Strapi/PostgreSQL versions identified and validated? [Dependency, Spec §FR-018, §Assumptions, Research Context]
+- [x] CHK023 Is the assumption that synthetic data is sufficient for all intended package checks confirmed? [Assumption, Spec §FR-019, §Assumptions]
 - [x] CHK024 Are package handoff, automatic rebuild behavior, and VALIDATE state lifetime resolved or explicitly deferred to PLAN with acceptance constraints? [Ambiguity, Spec §Open Questions]
 
 ## Scope and Governance
@@ -58,5 +58,5 @@
 ## Notes
 
 - Leave open items unchecked until a reviewer accepts the requirement as written or the spec is revised.
-- The three open questions are intentionally surfaced for resolution during the applicable review/PLAN work; no Compose topology or automatic rebuild mechanism has been selected.
+- Owner decisions and the PLAN proposal resolve the previously open requirement ambiguities. The checklist records requirement quality only; Architect review and Owner approval are still pending, and runtime validation is not implied.
 - `$speckit-implement` reads checklist state as a gate and must not modify markers.

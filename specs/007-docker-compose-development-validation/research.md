@@ -1,0 +1,75 @@
+# Feature 007 Research: Docker Compose Development and Validation
+
+**Status**: PLAN proposal for Architect review; no implementation or runtime validation performed.
+**Reviewed baseline**: `ae8c10c0acd68fe95aa209fbd891c40b85cdd17c`.
+**Commerce Constitution**: 1.0.0.
+**ABS read-only revision**: `5335c3b0fb579f8868aeb6df1fd6030745d6ce47`.
+
+## Current Commerce state
+
+- Root `package.json` already defines `build` (`strapi-plugin build`), `watch` (`strapi-plugin watch`), `watch:link` (`strapi-plugin watch:link`), `verify`, `typecheck`, and isolated `test:unit`. `@strapi/sdk-plugin` is exactly 6.1.1; plugin Strapi dev dependency is 5.67.0; TypeScript is 5.9.3; React is 18.3.1. `.nvmrc` is 22.23.4 and `engines.node` is `>=22 <23`.
+- Plugin package identity is `strapi-plugin-commerce`, version `0.1.0`, Strapi plugin id `commerce`. Package exports point Strapi at the built `dist` files. The published package file list includes `dist`, README, and LICENSE, so validation must use a packed build, not only a checkout mount.
+- The clean-host acceptance guide and `tests/integration/helpers/owner-host.ts` already require an exact source SHA, tarball SHA-256, package identity, and comparison of installed package entries against the guarded tarball. Reuse this evidence pattern in the new VALIDATE workflow; do not make those existing helpers run automatically during this PLAN.
+- Commerce README identifies the pinned framework/toolchain and pending Owner runtime compatibility. The existing Feature 001 quickstart already separates Codex isolated unit/source checks from Owner install, database, HTTP, Admin UI, and runtime checks and provides a guarded source/package procedure. Feature 007 must link to and extend this model, not supersede it.
+- There is no maintained Commerce Strapi host under the repository and no Commerce environment Runbook. Current clean-host instructions use Owner-provisioned disposable local hosts. The temporary `.commerce-validation.*` directories inspected read-only contain manually managed host/data artifacts. One contains a host `.env` and PostgreSQL directory/lock artifacts; their current process state was not checked, and no secret values were read.
+
+## Plugin SDK and reload behavior
+
+- The pinned SDK 6.1.1 advertises `watch` as plugin watch/compile and `watch:link` as compile plus `yalc push --publish`. The installed SDK implementation runs `npm run watch`, watches `./dist` with nodemon, and executes `yalc push --changed`. It prints Strapi-side Yalc link setup instructions. Yalc is a prerequisite; it is not in the current Commerce package dependencies.
+- Official Strapi plugin docs recommend `watch:link` and Yalc for linking an external plugin package into a Strapi host. They state that server-side plugin changes require restarting Strapi. Therefore `watch:link` by itself does not prove that new server code is active in the long-running host.
+- Plan choice: use SDK `watch:link` for package compilation/link updates and a small maintained process-supervision command in the DEV Strapi service to restart only Strapi after the linked package update settles. Keep PostgreSQL running. This avoids manual reinstall and whole-host image rebuilds. The exact Yalc store watch path and debounce/order behavior are acceptance risks that Owner must verify in IMPLEMENT/VALIDATE.
+- Compose Watch requires Compose 2.22.0 or later and supports source sync/restart/rebuild actions. It does not execute the plugin SDK build and Yalc publication as one ordered step. A source-triggered Strapi restart can race a running plugin build/publication; a full service image rebuild on every edit adds unnecessary work. Compose Watch is researched but not selected for the primary SDK-to-Strapi update path. Compose remains the service lifecycle manager.
+
+## Environment and dependency compatibility
+
+| Component | Selected pin | Evidence / compatibility |
+|---|---|---|
+| Node.js | 22.23.4 | Commerce `.nvmrc`; package engine permits Node 22 only. Official Node image tag `22.23.4-bookworm-slim` exists. |
+| Strapi | 5.67.0 | Commerce development dependency and existing clean-host integration target. |
+| Plugin SDK | 6.1.1 | Commerce exact dev dependency; SDK supports Node >=18, and Commerce's narrower Node 22 engine remains authoritative. |
+| TypeScript | 5.9.3 | Commerce exact dev dependency and existing acceptance guide. |
+| React / React DOM | 18.3.1 | Commerce React dev dependency and the host peer-compatible release pinned by the current integration research. |
+| PostgreSQL | 17.12 | PostgreSQL 17 is the Constitution's initial validation platform; exact official image tag `postgres:17.12-alpine3.24` exists. |
+| Docker Compose | 2.20 minimum; 5.7.1 observed | Compose `up --wait` is required for the documented startup contract; the 2.20 release added the `wait` operation. Compose Watch's 2.22 minimum is not a dependency of the selected design; use normal Compose service/network/volume lifecycle. |
+
+The host package lock must be committed and used with `npm ci`. The versions are compatible by the repository's exact dependency/peer declarations and the existing Feature 001 target record; this is documentary compatibility, not a clean-container install or runtime proof. Docker tags are version tags rather than immutable digests; exact digest pinning is not required by current Owner scope and would add maintenance work. Revisit only if artifact/base-image immutability becomes an explicit release requirement.
+
+## Compose reuse research
+
+- ABS `deploy/commerce-compose.yml` (read-only) demonstrates a separate Commerce DB, PostgreSQL healthcheck, Strapi `depends_on: service_healthy`, local-only Strapi port, separate upload persistence, Node 22 image, and a frontend service. Those patterns are candidates; the frontend, ABS paths, volume names, and deployment settings are not reused.
+- ABS also has a distinct production-oriented Compose file. It is not a template for Commerce DEV/VALIDATE and will not be modified.
+- Docker Compose creates project-scoped default bridge networks and named volumes, allows an explicit project name, and supports host-IP port bindings. Two files run with separate project names therefore give a direct isolation boundary without custom network orchestration. Publish only Strapi ports on loopback; do not publish PostgreSQL.
+- Compose `down` removes containers/networks but keeps named volumes by default. `down -v` removes named volumes. The user guide must document normal `stop`/`down` and omit destructive cleanup commands. No cleanup wrapper is needed.
+- Compose env files can remain outside the repository. Compose secrets mount files read-only and grant per-service access, but Strapi host configuration would need `_FILE` support or custom secret-file reading. That additional host mechanism is not needed for this local workflow; use owner-only external env files, no secret values in Git/argv/logs, and note the host-Docker trust boundary.
+
+## Existing test host and transition evidence
+
+- `/mnt/build-ssd/Projects/.commerce-validation.DHUw7c/host` and `/mnt/build-ssd/Projects/.commerce-validation-f002.w9esmE/upgrade-host` are manually managed temporary host locations with generated boilerplate READMEs; no maintained shared Compose/Runbook lifecycle was found. The latter workspace has old PostgreSQL data/artifact state and an uninspected `.env`; do not reuse, print, or alter it.
+- Its package metadata pins Strapi 5.67.0. Existing Feature 001–006 acceptance artifacts also show Owner-run package guards and protected synthetic data workflows. The presence of files/locks does not establish whether an old process is active.
+- Transition decision: create new projects and volumes with new names and non-conflicting loopback ports. Do not copy data or adopt old paths. Before a future startup, Owner performs only a read-only port/container inventory. A conflict blocks start until the Owner chooses a safe port/transition. Old test hosts remain untouched; migration or retirement requires a separate explicit Owner-approved task.
+
+## Architecture decision and alternatives
+
+### Selected
+
+Two Compose files/project names, each with a Strapi service and PostgreSQL service, independent default network, separate DB/uploads named volumes, external environment config, and a distinct loopback Strapi port. DEV uses the SDK's own watch/link operation and a bounded Strapi restart supervisor. VALIDATE uses a single SHA-guarded shell command to build/pack from the approved committed tree, install the exact package into a separate host, check installed entries/provenance, rebuild/restart Strapi, and wait for readiness.
+
+### Rejected alternatives
+
+1. **Compose Watch sync/restart as the entire DEV solution**: does not compile or publish the SDK package and can restart Strapi before generated `dist`/Yalc output is complete.
+2. **Compose Watch rebuild of the Strapi service per edit**: performs a larger host build per small source change and does not provide SDK's linked package workflow.
+3. **Manual local npm/yarn install and manual host process control**: conflicts with Compose lifecycle and the stated browser loop.
+4. **Custom all-purpose orchestrator**: duplicates Compose. Only the exact-SHA package-update transaction remains a narrow script because Compose does not select a Git commit, pack the npm package, verify its hash against the installed package, and wait for Strapi readiness.
+5. **Use an existing temporary host or share one database/upload directory**: risks state loss or environment contamination and defeats the required isolation.
+
+## Open evidence limits
+
+- No build or test was run to prove the Yalc + Strapi process restart cycle. It remains a planned Owner acceptance scenario.
+- No current runtime/port/process state was read for legacy hosts. Owner must perform the read-only preflight before eventual startup.
+- Image tag existence and version/declaration compatibility do not prove the target container can build, install or run the package. Those checks remain pending.
+
+## References
+
+- [Commerce README](../../README.md), [`package.json`](../../package.json), [Feature 001 research](../001-commerce-catalog/research.md), [Feature 001 quickstart](../001-commerce-catalog/quickstart.md), [clean-host acceptance](../../tests/integration/clean-host-install.acceptance.md), and [`owner-host.ts`](../../tests/integration/helpers/owner-host.ts).
+- ABS `deploy/commerce-compose.yml`, `deploy/commerce.Dockerfile`, and service package metadata were read only at ABS SHA `5335c3b0fb579f8868aeb6df1fd6030745d6ce47`.
+- [Strapi plugin creation/linking guide](https://docs.strapi.io/cms/plugins-development/create-a-plugin), [`@strapi/sdk-plugin` 6.1.1](https://www.npmjs.com/package/@strapi/sdk-plugin/v/6.1.1), [Docker Compose Watch](https://docs.docker.com/compose/how-tos/file-watch/), [Compose networking](https://docs.docker.com/compose/how-tos/networking/), [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/), [Compose 2.20 release](https://github.com/docker/compose/releases/tag/v2.20.0), [Node official image tags](https://hub.docker.com/_/node), and [PostgreSQL official image tags](https://hub.docker.com/_/postgres).

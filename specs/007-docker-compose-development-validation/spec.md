@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft — CLARIFY complete, pending Architect review
+**Status**: Draft — PLAN prepared, pending Architect review
 
 **Input**: Owner request: organize a simple, reproducible Docker Compose workflow for developing and quickly checking Commerce changes and for validating a built Commerce package in an isolated Strapi environment. Keep environment data and configuration separate, provide simple start, stop, update and check operations, preserve data during ordinary updates, avoid manual Strapi/PostgreSQL process management, and retain the existing SDD and validation gates. Inspect Commerce instructions and infrastructure and ABS Compose read-only for reuse assessment. Do not select Compose file structure or implementation mechanisms before PLAN. Do not alter existing environments, data, ABS or PROD; do not start containers or run tests.
 
@@ -45,7 +45,7 @@ As a contributor preparing a Commerce change for review, I can check the built p
 **Acceptance Scenarios**:
 
 1. **Given** an approved source SHA is selected, **When** the contributor invokes the explicit VALIDATE package-update command, **Then** it builds the Commerce package from that SHA, updates Strapi with that package, and checks that the environment is ready.
-2. **Given** DEV and VALIDATE both have state, **When** either environment is used or updated, **Then** its configuration and data remain separate from the other environment.
+2. **Given** DEV and VALIDATE are both started, **When** both are used or updated at the same time, **Then** each remains available on its own local endpoint and their configuration and data remain separate.
 3. **Given** Commerce source changes after a VALIDATE update, **When** those changes are made, **Then** VALIDATE is not updated automatically.
 4. **Given** the package update or readiness check fails, **When** the command reports its result, **Then** the package validation is not reported as successful and existing VALIDATE data is retained.
 5. **Given** the package validation workflow completes, **When** the contributor reviews its documented result, **Then** they can distinguish package/readiness results from dynamic checks still owned by the Owner under the project's validation gates.
@@ -75,6 +75,8 @@ As a contributor, I can update an environment using a documented ordinary update
 - An update fails after it begins; retained data remains available for recovery or subsequent investigation.
 - A DEV source change must not trigger a VALIDATE package update; VALIDATE changes only through its explicit package-update command.
 - The selected source revision for a VALIDATE package must be stated by approved SHA; an unspecified or unapproved SHA cannot be treated as an approved package update.
+- DEV and VALIDATE are started or updated concurrently; neither operation can select the other's network, configuration, database, media storage, or host port.
+- The requested host port is occupied; the environment does not start on another interface or silently claim a different port.
 
 ## Requirements *(mandatory)*
 
@@ -95,6 +97,10 @@ As a contributor, I can update an environment using a documented ordinary update
 - **FR-013**: The workflow MUST NOT modify or depend on ABS or PROD state, and its normal use MUST be confined to the Commerce development and validation environments.
 - **FR-014**: The required scope MUST include updating Commerce `AGENTS.md` to document DEV and VALIDATE purpose, commands, data, security rules, and Codex/Owner responsibilities. Updating ABS `AGENTS.md` is out of scope and belongs to a separate ABS adaptation task.
 - **FR-015**: This specification does not choose Compose file structure, service topology, command names, persistence mechanism, port mapping, or the technical mechanisms for source-triggered DEV rebuild/update and approved-SHA VALIDATE package update. PLAN MUST evaluate only decisions necessary to satisfy the requirements and record their tradeoffs.
+- **FR-016**: Each environment MUST have one documented operation for each applicable start, stop, status, and log-view action. VALIDATE package update MUST be one explicit operation; DEV source rebuild/update MUST be automatic. Routine operations MUST NOT require manually managing Strapi or PostgreSQL processes.
+- **FR-017**: DEV and VALIDATE MUST be runnable simultaneously with distinct local endpoints, isolated service networks, separate configuration, and separate persistent database and media storage. Only local loopback access is required; PostgreSQL MUST NOT be publicly or host-network exposed.
+- **FR-018**: Compatibility targets and their exact project pins MUST be documented and kept aligned with Commerce package/host lockfiles. The initial targets are Node.js 22.23.4, Strapi 5.67.0, `@strapi/sdk-plugin` 6.1.1, TypeScript 5.9.3, React/React DOM 18.3.1, and PostgreSQL 17. Runtime compatibility claims MUST remain pending Owner validation until validated.
+- **FR-019**: Dynamic environment and persistence scenarios MUST use synthetic Commerce records and synthetic uploaded media only; data from existing test hosts, ABS, or PROD MUST NOT be required or copied.
 
 ### Key Entities
 
@@ -115,6 +121,8 @@ As a contributor, I can update an environment using a documented ordinary update
 - **SC-005**: No prescribed normal workflow changes ABS or PROD state, and using DEV does not change VALIDATE state or vice versa.
 - **SC-006**: The workflow documentation identifies which checks Codex may run and which dynamic checks remain Owner-owned under the established review gates.
 - **SC-007**: Commerce `AGENTS.md` documents both environments' purpose, operations, data boundaries, security rules, and Codex/Owner authority; ABS `AGENTS.md` and ABS state remain unchanged by this feature.
+- **SC-008**: A contributor can identify each normal lifecycle action in one documented operation, and both environments can be run concurrently using separate loopback-only Strapi endpoints without publishing PostgreSQL.
+- **SC-009**: After each ordinary update, stop/restart, and start cycle, an Owner-created synthetic record retains its stable identifier and an Owner-uploaded synthetic media file retains identical bytes/checksum in its original environment.
 
 ## Assumptions
 
@@ -123,6 +131,8 @@ As a contributor, I can update an environment using a documented ordinary update
 - Strapi and PostgreSQL are required service roles for the requested workflows. PostgreSQL is the project's initial validation database target.
 - "Ordinary update" means a documented update that is not an explicit reset or data-deletion operation; automatic source-triggered plugin rebuild/update applies to DEV only, while VALIDATE package updates require one explicit command and an approved SHA.
 - Both database records and uploaded media files are part of environment data that must be retained through ordinary lifecycle operations.
+- The supported-version compatibility basis is the existing Commerce lockfile/package constraints and Feature 001 initial host target; version matching is documentary evidence until Owner validates the actual runtime.
+- Synthetic Commerce records and synthetic uploads are sufficient for all planned environment/isolation/persistence checks; no pre-existing validation-host data is needed.
 - Existing SDD and validation boundaries remain authoritative; this feature provides environment operations and does not authorize Codex to run integration, runtime, E2E, or other Owner-owned checks.
 
 ## Open Questions for PLAN

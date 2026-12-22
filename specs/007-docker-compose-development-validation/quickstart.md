@@ -1,0 +1,99 @@
+# Feature 007 Operations and Owner Validation Guide
+
+**Status**: PLAN proposal. These commands are for later implementation/Owner validation and were not run during PLAN. Follow the normal SDD gate: exact implementation SHA must receive Architect static approval and required Codex unit/source verification before any Owner dynamic validation.
+
+## Purpose and responsibilities
+
+- **DEV**: local, source-linked Commerce development. SDK rebuild/link and Strapi update happen automatically; contributors inspect changes in the browser. Unit tests and typecheck are separate commands.
+- **VALIDATE**: isolated Strapi host for an npm package built from one approved full source SHA. It updates only through one explicit command.
+- **Codex**: prepare Compose/host/scripts/tests and execute only isolated unit tests plus individually inspected non-runtime source checks during IMPLEMENT. Codex does not run containers or dynamic acceptance checks.
+- **Architect**: review the exact remote PLAN/IMPLEMENT revisions statically; provide the full implementation SHA authorized for later package validation; do not claim runtime proof from static review.
+- **Owner**: provision local secrets, execute dynamic/container/browser/package/runtime and persistence checks after the gates, return exact output, and separately authorize any destructive cleanup or legacy state transfer.
+
+## One-time safe prerequisites
+
+1. Use the project toolchain: Node.js `22.23.4` from `.nvmrc`, npm lockfiles from the project. Use Docker Compose 2.20 or later for the documented `up --wait` readiness operation.
+2. Before starting either new project, perform only a read-only inventory of currently running Compose projects/containers and listening host ports. Do not stop or reconfigure any old manual Strapi/PostgreSQL host. If `13477` or `13478` is occupied, do not start; ask the Owner to resolve the port assignment.
+3. Provision separate owner-only config files outside Git:
+
+   - `$HOME/.local/share/itwebnet/secrets/strapi-plugin-commerce/dev/compose.env`
+   - `$HOME/.local/share/itwebnet/secrets/strapi-plugin-commerce/validate/compose.env`
+
+   Directories must be mode `0700`, files `0600`, and owned by the operating user. The files contain synthetic local DB/Strapi values only. Never print their content, put values in command arguments/logs/chat, or reuse credentials from another project/environment. The Compose files read different files. If provisioning rules require an existing Runbook, stop and follow it; this guide does not provision real or production secrets.
+4. Do not copy data or media from `.commerce-validation.*`, ABS, or PROD. New Compose projects start with new, empty volumes. Old hosts and their data/processes remain untouched.
+
+## Start both environments
+
+DEV and VALIDATE may run at the same time. They have separate Compose project names, networks, configuration, Postgres volumes, media volumes and loopback ports.
+
+```bash
+docker compose --project-name commerce-dev --file compose.dev.yaml up --detach --wait
+docker compose --project-name commerce-validate --file compose.validate.yaml up --detach --wait
+```
+
+Open the DEV Strapi admin at `http://127.0.0.1:13477/admin` and VALIDATE at `http://127.0.0.1:13478/admin`. PostgreSQL has no published host port. Stop before proceeding if either Compose command reports an unhealthy service, missing config, or port conflict.
+
+## Ordinary operations
+
+```bash
+# DEV
+docker compose --project-name commerce-dev --file compose.dev.yaml ps
+docker compose --project-name commerce-dev --file compose.dev.yaml logs --follow --tail=100 strapi
+docker compose --project-name commerce-dev --file compose.dev.yaml stop
+docker compose --project-name commerce-dev --file compose.dev.yaml down
+
+# VALIDATE
+docker compose --project-name commerce-validate --file compose.validate.yaml ps
+docker compose --project-name commerce-validate --file compose.validate.yaml logs --follow --tail=100 strapi
+docker compose --project-name commerce-validate --file compose.validate.yaml stop
+docker compose --project-name commerce-validate --file compose.validate.yaml down
+```
+
+`stop`, `down`, and ordinary start/update leave named DB and uploads volumes intact. Do not add `-v`, run volume-prune commands, or delete host data directories. There is no cleanup command in this feature; destructive cleanup requires separate explicit Owner permission and a separately guarded operation.
+
+## DEV source update and separate source checks
+
+After DEV starts, the Plugin SDK `watch:link` flow recompiles/publishes the linked package on Commerce source changes. The DEV Strapi process restarts after the linked package update settles; PostgreSQL stays running. Inspect the result in the DEV browser without manually reinstalling Commerce. If compilation/publish/restart fails, check logs; a failed refresh is not a successful source check.
+
+Unit tests and typecheck do not run as part of the automatic watcher:
+
+```bash
+docker compose --project-name commerce-dev --file compose.dev.yaml exec strapi npm --prefix /workspace/commerce run test:unit
+docker compose --project-name commerce-dev --file compose.dev.yaml exec strapi npm --prefix /workspace/commerce run typecheck
+```
+
+Only Codex may execute permitted isolated unit/source checks during IMPLEMENT. Owner performs dynamic browser and Strapi checks only after the applicable static gate. The paths/service names are proposed and must be reconciled with the final implementation before this guide is accepted.
+
+## Update VALIDATE from an approved SHA
+
+Use the full implementation SHA explicitly supplied by the Architect after static review and Owner approval. Never substitute the PLAN SHA, a moving branch name, or uncommitted local changes.
+
+```bash
+./scripts/commerce-validate-update.sh <full-approved-sha>
+```
+
+One successful command must:
+
+1. verify repository identity, authorized remote, full SHA and committed tree;
+2. build and pack `strapi-plugin-commerce` from that commit with the pinned Node/npm lockfile, without using the contributor's current working tree;
+3. report source SHA, package name/version and tarball SHA-256;
+4. install that exact tarball into the separate VALIDATE Strapi host and perform the host/admin build needed to load it;
+5. compare installed package metadata and server/admin entrypoints with the guarded tarball;
+6. recreate/restart only the VALIDATE Strapi service (not its database/media volumes), wait for readiness, and check that the Commerce route is registered;
+7. return success only if each identity and readiness check passes.
+
+Failure returns nonzero, records a non-secret failure summary, preserves DB/media data and never reports successful validation. It may leave Strapi unavailable until the failure is corrected/retried. It must not change DEV or stop old hosts.
+
+## Owner-run dynamic acceptance scenarios
+
+Run only against the exact approved implementation SHA after Architect static approval and passing exact-revision unit/source checks. Record Compose/Engine/image versions, OS, full source SHA and environment identities with results. Use synthetic data only.
+
+1. **DEV automatic update**: start DEV and verify Strapi/PostgreSQL readiness; make one harmless tracked Commerce source change in a controlled local development worktree; observe SDK build/link logs and Strapi restart; inspect the expected result in the browser without manual package reinstall. Confirm PostgreSQL stays available and the page/API reflects the new plugin code. Restore the temporary source change explicitly and confirm the worktree is clean; do not reset or discard unrelated changes.
+2. **VALIDATE exact artifact/runtime identity**: run the single update command with the approved full SHA. Compare reported tarball SHA and package identity with the retained artifact/provenance record; inspect the installed package comparison; require Strapi health and the Commerce route to succeed. Confirm source changes in DEV do not change VALIDATE's recorded SHA, artifact digest or runtime until the explicit update command runs again.
+3. **Simultaneous isolation**: keep both projects running. Confirm endpoints are exactly the two loopback addresses, DB has no host-published port, project networks and volume identities differ, and each configuration points only to its own DB. Create different synthetic markers in each environment; confirm neither environment sees the other's record/upload.
+4. **Persistence**: in each environment create a synthetic record and upload a small synthetic media file; record the stable record/document ID and file SHA-256. Perform ordinary package update (VALIDATE), Compose stop/start, and Compose down/up in separate steps. Confirm the same record ID and media bytes/checksum remain in their original environment after every step.
+5. **Failure handling**: submit an invalid/nonexistent SHA in a controlled update attempt and confirm it fails before replacing the installed artifact. Use a disposable update failure only if needed to exercise a post-build error; do not damage or clear the retained DB/media state. Verify missing config/port conflict is a failed/incomplete startup, not success.
+6. **Cleanup guard**: inspect documentation/commands and confirm no normal operation deletes named volumes. Do not execute destructive cleanup as part of acceptance.
+7. **Legacy host transition**: verify no old host/process/volume/data path was adopted or altered. If a port conflict appears, stop and return it to Owner; do not stop the old host.
+
+Owner returns actual command output and environment/source identities to Architect. Codex does not execute these dynamic checks.
