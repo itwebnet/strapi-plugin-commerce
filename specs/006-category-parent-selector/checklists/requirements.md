@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — two questions are intentionally recorded for the CLARIFY stage.
+- [x] No [NEEDS CLARIFICATION] markers remain.
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Checklist is complete for the authorized SPECIFY stage; the remaining marker check is intentionally open for CLARIFY.
-- Questions are limited to parent candidate eligibility under existing publication behavior and distinguishing same-named categories. No technical implementation choice is made.
+- Checklist revalidated after CLARIFY; both Owner decisions are recorded in the spec and all clarification markers are resolved.
+- The standard Relation Picker remains a PLAN research item; no technical implementation choice is made here.
 - Items marked incomplete require spec updates before `$speckit-clarify` or `$speckit-plan`.
