@@ -17,8 +17,8 @@
 
 - The pinned SDK 6.1.1 advertises `watch` as plugin watch/compile and `watch:link` as compile plus `yalc push --publish`. The installed SDK implementation runs `npm run watch`, watches `./dist` with nodemon, and executes `yalc push --changed`. It prints Strapi-side Yalc link setup instructions. Yalc is a prerequisite; it is not in the current Commerce package dependencies.
 - Official Strapi plugin docs recommend `watch:link` and Yalc for linking an external plugin package into a Strapi host. They state that server-side plugin changes require restarting Strapi. Therefore `watch:link` by itself does not prove that new server code is active in the long-running host.
-- Plan choice: use SDK `watch:link` for package compilation/link updates and a small maintained process-supervision command in the DEV Strapi service to restart only Strapi only after confirmed successful linked-package publication. Keep PostgreSQL running. This avoids manual reinstall and whole-host image rebuilds. The exact successful-publication signal must be established by source inspection before implementation; debounce alone is insufficient. Failed compilation/publication must not trigger a restart. Owner verifies the behavior during VALIDATE.
-- Compose Watch requires Compose 2.22.0 or later and supports source sync/restart/rebuild actions. It does not execute the plugin SDK build and Yalc publication as one ordered step. A source-triggered Strapi restart can race a running plugin build/publication; a full service image rebuild on every edit adds unnecessary work. Compose Watch is researched but not selected for the primary SDK-to-Strapi update path. Compose remains the service lifecycle manager.
+- Original plan choice (superseded by Owner decision below): use SDK `watch:link` for package compilation/link updates and a small maintained process-supervision command in the DEV Strapi service to restart only Strapi only after confirmed successful linked-package publication. Keep PostgreSQL running. This avoids manual reinstall and whole-host image rebuilds. The exact successful-publication signal must be established by source inspection before implementation; debounce alone is insufficient. Failed compilation/publication must not trigger a restart. Owner verifies the behavior during VALIDATE.
+- Compose Watch requires Compose 2.22.0 or later and supports source sync/restart/rebuild actions. It does not execute the plugin SDK build and Yalc publication as one ordered step. A source-triggered Strapi restart can race a running plugin build/publication; a full service image rebuild on every edit adds unnecessary work. Compose Watch sync/restart remains rejected; rebuild is now selected. Compose remains the service lifecycle manager.
 
 ### T007 gate: exact SDK and Yalc completion signal
 
@@ -28,7 +28,7 @@ Inspected the installed package sources for exact versions `@strapi/sdk-plugin` 
 - Yalc source `services/strapi-host/node_modules/yalc/src/yalc.js` returns `publishPackage(...)` from its `push` handler. `src/publish.js` awaits store copy and, for `--push`, each `updatePackages` operation before returning; rejected operations propagate as command failure. However, `src/copy.js` returns `false` when `--changed` finds the same package signature, and `src/publish.js` then returns normally without publishing. So exit code 0 distinguishes command failure from successful command completion, but not actual publication from a successful no-op. Yalc exposes no structured publication result to the SDK watcher.
 - Exact boundary: SDK build writes `dist`; nodemon sees a watched output change and starts `yalc push --changed`; this pre-execution restart notification is the only SDK event. Yalc completes or fails independently afterward. Neither the SDK event nor a zero exit status alone is a reliable “new package was published” signal for this supervisor contract.
 
-**T007 result: BLOCKED.** The pinned sources do not expose a reliable signal confirming actual successful publication to the existing SDK watcher. Do not implement the DEV restart supervisor or proceed with T008 or later tasks until independent Architect Review resolves this gate. A timer or output-string parser would not resolve the missing signal and is prohibited by the approved task.
+**Historical T007 result: BLOCKED at checkpoint 37c26a21bb58b52782312d898de906ab110163a0.** The pinned sources do not expose a reliable signal confirming actual successful publication to the existing SDK watcher. Do not implement the DEV restart supervisor or proceed with T008 or later tasks until independent Architect Review resolves this gate (resolved by the Owner decision below). A timer or output-string parser would not resolve the missing signal and is prohibited by the approved task.
 
 ## Environment and dependency compatibility
 
@@ -40,7 +40,7 @@ Inspected the installed package sources for exact versions `@strapi/sdk-plugin` 
 | TypeScript | 5.9.3 | Commerce exact dev dependency and existing acceptance guide. |
 | React / React DOM | 18.3.1 | Commerce React dev dependency and the host peer-compatible release pinned by the current integration research. |
 | PostgreSQL | 17.12 | PostgreSQL 17 is the Constitution's initial validation platform; exact official image tag `postgres:17.12-alpine3.24` exists. |
-| Docker Compose | 2.20 minimum; 5.7.1 observed | Compose `up --wait` is required for the documented startup contract; the 2.20 release added the `wait` operation. Compose Watch's 2.22 minimum is not a dependency of the selected design; use normal Compose service/network/volume lifecycle. |
+| Docker Compose | 2.22 minimum; 5.7.1 observed | Compose `up --wait` is required for the documented startup contract; the 2.20 release added the `wait` operation. Compose Watch 2.22 minimum now applies. |
 
 The host package lock must be committed and used with `npm ci`. The versions are compatible by the repository's exact dependency/peer declarations and the existing Feature 001 target record; this is documentary compatibility, not a clean-container install or runtime proof. Docker tags are version tags rather than immutable digests; exact digest pinning is not required by current Owner scope and would add maintenance work. Revisit only if artifact/base-image immutability becomes an explicit release requirement.
 
@@ -62,19 +62,19 @@ The host package lock must be committed and used with `npm ci`. The versions are
 
 ### Selected
 
-Two Compose files/project names, each with a Strapi service and PostgreSQL service, independent default network, separate DB/uploads named volumes, external environment config, and a distinct loopback Strapi port. DEV uses the SDK's own watch/link operation and a bounded Strapi restart supervisor. VALIDATE uses a single SHA-guarded shell command to build/pack from the approved committed tree, install the exact package into a separate host, check installed entries/provenance, rebuild/restart Strapi, and wait for readiness.
+Two Compose files/project names, each with a Strapi service and PostgreSQL service, independent default network, separate DB/uploads named volumes, external environment config, and a distinct loopback Strapi port. DEV uses native Compose Watch rebuild with SDK build/pack and host install/admin build in the image. VALIDATE uses a single SHA-guarded shell command to build/pack from the approved committed tree, install the exact package into a separate host, check installed entries/provenance, rebuild/restart Strapi, and wait for readiness.
 
 ### Rejected alternatives
 
 1. **Compose Watch sync/restart as the entire DEV solution**: does not compile or publish the SDK package and can restart Strapi before generated `dist`/Yalc output is complete.
-2. **Compose Watch rebuild of the Strapi service per edit**: performs a larger host build per small source change and does not provide SDK's linked package workflow.
+2. **SDK watch:link plus Yalc supervisor**: rejected after T007; no reliable completion signal.
 3. **Manual local npm/yarn install and manual host process control**: conflicts with Compose lifecycle and the stated browser loop.
 4. **Custom all-purpose orchestrator**: duplicates Compose. Only the exact-SHA package-update transaction remains a narrow script because Compose does not select a Git commit, pack the npm package, verify its hash against the installed package, and wait for Strapi readiness.
 5. **Use an existing temporary host or share one database/upload directory**: risks state loss or environment contamination and defeats the required isolation.
 
 ## Open evidence limits
 
-- No build or test was run to prove the Yalc + Strapi process restart cycle. It remains a planned Owner acceptance scenario.
+- No build or runtime test has proved the replacement Compose Watch rebuild cycle; Owner acceptance remains pending.
 - No current runtime/port/process state was read for legacy hosts. Owner must perform the read-only preflight before eventual startup.
 - Image tag existence and version/declaration compatibility do not prove the target container can build, install or run the package. Those checks remain pending.
 
@@ -83,3 +83,7 @@ Two Compose files/project names, each with a Strapi service and PostgreSQL servi
 - [Commerce README](../../README.md), [`package.json`](../../package.json), [Feature 001 research](../001-commerce-catalog/research.md), [Feature 001 quickstart](../001-commerce-catalog/quickstart.md), [clean-host acceptance](../../tests/integration/clean-host-install.acceptance.md), and [`owner-host.ts`](../../tests/integration/helpers/owner-host.ts).
 - ABS `deploy/commerce-compose.yml`, `deploy/commerce.Dockerfile`, and service package metadata were read only at ABS SHA `5335c3b0fb579f8868aeb6df1fd6030745d6ce47`.
 - [Strapi plugin creation/linking guide](https://docs.strapi.io/cms/plugins-development/create-a-plugin), [`@strapi/sdk-plugin` 6.1.1](https://www.npmjs.com/package/@strapi/sdk-plugin/v/6.1.1), [Docker Compose Watch](https://docs.docker.com/compose/how-tos/file-watch/), [Compose networking](https://docs.docker.com/compose/how-tos/networking/), [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/), [Compose 2.20 release](https://github.com/docker/compose/releases/tag/v2.20.0), [Node official image tags](https://hub.docker.com/_/node), and [PostgreSQL official image tags](https://hub.docker.com/_/postgres).
+
+## Owner-approved architecture correction (2026-12-22)
+
+At checkpoint `37c26a21bb58b52782312d898de906ab110163a0`, T007 blocked the original design. Owner approved native Compose Watch `rebuild` instead, accepting slower rebuilds to eliminate Yalc and custom supervision. The image build must complete SDK build, pack, host installation and admin build before Compose replaces DEV Strapi. Watch source/build inputs only; no generated output or secret paths. Start DEV with `up --build -d --wait`, then keep native `watch` running in a foreground terminal. Remove the checkpoint-only Yalc dependency and PATH addition if no longer needed. PostgreSQL, volumes, VALIDATE and all validation gates are unchanged. Source-level confirmation of the native rebuild failure boundary is required before proceeding; runtime proof remains Owner-owned.
