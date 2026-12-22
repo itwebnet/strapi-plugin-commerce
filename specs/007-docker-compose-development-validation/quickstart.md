@@ -91,19 +91,19 @@ Use the full implementation SHA explicitly supplied by the Architect after stati
 ./scripts/commerce-validate-update.sh <full-approved-sha>
 ```
 
-The first activation must use this command; ordinary Compose start fails closed until an installed package and matching non-secret provenance exist. The command keeps each tarball under the external VALIDATE artifacts directory and installed dependencies in the separate `validate_node_modules` named volume. One successful command must:
+The first activation must use this command; ordinary Compose start fails closed until an installed package and matching non-secret provenance exist. The command keeps each tarball under the external VALIDATE artifacts directory and the complete installed package and built admin in a retained local VALIDATE image (no mutable dependency volume). One successful command must:
 
 1. verify repository identity, authorized remote, full SHA and committed tree;
 2. build and pack `strapi-plugin-commerce` from that commit with the pinned Node/npm lockfile, without using the contributor's current working tree;
 3. report source SHA, package name/version and tarball SHA-256;
 4. install that exact tarball into the separate VALIDATE Strapi host and perform the host/admin build needed to load it;
 5. compare installed package metadata and server/admin entrypoints with the guarded tarball;
-6. recreate/restart only the VALIDATE Strapi service (not its database/media volumes), wait for the Compose Strapi healthcheck, and require `GET /api/commerce/catalog/categories` to return HTTP 200;
+6. build the candidate image before recreating only the VALIDATE Strapi service (not its database/media volumes), wait for the Compose Strapi healthcheck, and require `GET /api/commerce/catalog/categories` to return HTTP 200;
 7. return success only if each identity and readiness check passes.
 
 Failure returns nonzero, records a non-secret failure summary, preserves DB/media data and never reports successful validation. It may leave Strapi unavailable until the failure is corrected/retried. It must not change DEV or stop old hosts.
 
-Subsequent start uses the ordinary VALIDATE `up --detach --wait` command above. Its entrypoint checks the retained installed package metadata against the source SHA, package version and digest provenance before launching Strapi. No VALIDATE Watch rule exists.
+Subsequent start uses the ordinary VALIDATE `up --detach --wait` command above. The retained image is reused without rebuilding or pulling. Its entrypoint checks the retained installed package metadata against the source SHA, package version and digest provenance before launching Strapi. No VALIDATE Watch rule exists.
 
 ## VALIDATE Owner acceptance (T017)
 
@@ -139,3 +139,7 @@ With both environments running, record `docker compose ... ps` output and confir
 - `git diff --check`: passed after the fixture and documentation edits.
 - Static checks: both Compose files parsed as YAML; assertions confirmed project service sets, loopback ports, no PostgreSQL host ports, DEV-only rebuild watch, version pins, and distinct volume counts. `bash -n scripts/commerce-validate-update.sh`, `node --check services/strapi-host/validate-entrypoint.js`, and `git diff --check` passed. Host manifest/lock assertions confirmed Yalc is absent and pinned versions remain aligned; environment templates contain placeholders only.
 - Documentation checks: local Markdown links resolved and `requirements.md` remains 26/26 checked. No secrets, Docker/Compose commands, containers, Strapi, PostgreSQL, browser, or dynamic checks were run by Codex. T025 remains unexecuted for Owner after Architect review and exact-revision checks.
+
+## Architect correction
+
+DEV now has a Strapi HTTP healthcheck. VALIDATE builds the complete candidate image from the approved committed tree and exact tarball before service replacement; admin output and installed dependencies remain in the image across down/up. No shared mutable dependency volume is used. Static correction only; repeat host unit/typecheck and source checks before Owner dynamic validation.
