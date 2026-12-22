@@ -153,3 +153,7 @@ DEV now has a Strapi HTTP healthcheck. VALIDATE builds the complete candidate im
 ## DEV startup configuration correction
 
 Owner observed image build success and healthy PostgreSQL at source `62fcc2265386fae0345eeb6bed665dab7c57ce6b`, but Strapi exited 0 before readiness. Logs explicitly rejected database.ts and server.ts in the JavaScript host, leaving db.config.connection undefined. Converted both host configurations to CommonJS .js with identical settings; removed unsupported .ts files. No data or runtime changes performed by Architect. Repeat unit/source checks and Owner DEV startup; T025 remains open.
+
+## DEV plugin discovery and admin configuration correction
+
+Owner observed healthy DEV Strapi and PostgreSQL at `13012334326a9583adbc0dcbea612f4cacd2a0dd` (image `sha256:b75891de53184ccf85059097842593b29f85ec5ae937b16d5f154d94391a31a2`), but Commerce tree returned HTTP 404 and npm listed the package as extraneous. Both image targets now save the exact local tarball dependency in the image-local host manifest for normal Strapi plugin discovery; committed host lockfile is unchanged. The routes:list command also failed with missing auth.secret; admin.js now binds the existing external admin secrets, including encryption and transfer salt. No runtime checks performed by Architect; repeat unit/source proof and DEV startup. T025 and dependency security assessment remain open.
