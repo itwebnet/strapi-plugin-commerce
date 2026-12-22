@@ -34,6 +34,8 @@ The exact-source review is recorded in [`research.md`](./research.md#t007-gate-e
 
 Prerequisite evidence: under Node `v22.23.4` / npm `10.9.9`, host lockfile generation completed and `npm ci --no-audit --no-fund` completed (“added 1474 packages”). The root Commerce `package-lock.json` was not changed. npm reported deprecated transitive dependencies including `@koa/router@12.0.2`; this is recorded as install output, not treated as a feature requirement change. No Docker or service was invoked.
 
+Checkpoint checks: `git diff --check` passed; a static manifest/lock assertion confirmed the SDK/TypeScript root pins and Strapi/React/Yalc host pins align, and both environment templates contain only non-secret placeholders. `npm run test:unit` and `npm run typecheck` were not run because T007 requires stopping IMPLEMENT for Architect Review before later tasks. No Docker, Compose, Strapi, PostgreSQL, integration, E2E, browser, or runtime check was run.
+
 ## Start both environments
 
 DEV and VALIDATE may run at the same time. They have separate Compose project names, networks, configuration, Postgres volumes, media volumes and loopback ports.
