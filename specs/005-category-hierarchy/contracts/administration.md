@@ -10,8 +10,7 @@
 ```json
 {
   "documentId": "category-to-move",
-  "parentDocumentId": "new-parent-or-null-for-root",
-  "beforeSiblingDocumentId": "optional-existing-sibling"
+  "parentDocumentId": "new-parent-documentId"
 }
 ```
 
