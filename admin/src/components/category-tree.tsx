@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { DndProvider } from 'react-dnd';
 import { MultiBackend, Tree, getBackendOptions, type DropOptions, type NodeModel } from '@minoru/react-dnd-treeview';
 
@@ -37,9 +36,9 @@ export function CategoryTree({ tree, openIds, onOpenChange, onDrop }: Props) {
             {hasChild ? <button type="button" aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${node.text}`} onClick={onToggle}>
               {isOpen ? '−' : '+'}
             </button> : <span aria-hidden="true" style={{ width: 20 }} />}
-            <Link to={`/content-manager/collection-types/plugin::commerce.category/${encodeURIComponent(node.data!.documentId)}`}>
+            <a href={`../../content-manager/collection-types/plugin::commerce.category/${encodeURIComponent(node.data!.documentId)}`}>
               {node.text}
-            </Link>
+            </a>
             <span aria-label={node.data!.published ? 'Published' : 'Draft'} style={{ color: node.data!.published ? '#328048' : '#666' }}>
               {node.data!.published ? 'Published' : 'Draft'}
             </span>
