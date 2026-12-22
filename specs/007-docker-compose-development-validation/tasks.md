@@ -1,6 +1,6 @@
 # Tasks: Docker Compose Development and Validation
 
-**Input**: Approved design documents in `specs/007-docker-compose-development-validation/` at PLAN SHA `a923416f3443ae5cfa0a736a44a4efa007e6bd45`.
+**Input**: Owner-corrected design documents in `specs/007-docker-compose-development-validation/` (original PLAN SHA `a923416f3443ae5cfa0a736a44a4efa007e6bd45`, superseded for DEV by Owner decision on 2026-12-22).
 
 **Prerequisites**: Approved `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/operations.md`, `quickstart.md`, and requirements checklist.
 
@@ -21,20 +21,20 @@
 **Purpose**: Make required configuration, startup, identity, and host-port guards available before the environment workflows are completed.
 
 - [X] T004 Documented Owner read-only port/project/volume identity preflight and conflict stop; prohibited touching old hosts, ABS, PROD, or secret values.
-- [X] T005 Recorded Compose 2.20 minimum and permitted source-only verification commands/assertions; no Docker or runtime command is included in Codex checks.
+- [ ] T005 Recorded Compose 2.22 minimum (updated requirement; verify during resumed implementation) and permitted source-only verification commands/assertions; no Docker or runtime command is included in Codex checks.
 
 ## Phase 3: User Story 1 — DEV source-linked browser loop (Priority: P1)
 
-**Goal**: Start `commerce-dev`, automatically build/link Commerce changes, and restart Strapi only after successful package publication so a contributor can inspect the result in a browser.
+**Goal**: Start `commerce-dev`, automatically rebuild the DEV image and replace Strapi only after successful image build so a contributor can inspect the result in a browser.
 
-**Independent Test**: Owner starts DEV after the gates, changes a tracked plugin source file, observes successful SDK/Yalc publication followed by Strapi restart and the expected browser result; a controlled build or publication failure produces no Strapi restart. PostgreSQL remains running and DEV data remains available.
+**Independent Test**: Owner starts DEV after the gates, changes a tracked plugin source file, observes successful Compose image build followed by Strapi recreation and the expected browser result; a controlled image build failure does not replace running Strapi. PostgreSQL remains running and DEV data remains available.
 
-- [X] T006 [US1] Added Yalc 1.0.0-pre.53 to the deterministic host manifest and lock; exposed `/opt/commerce-host/node_modules/.bin` in the host image PATH without changing the Commerce product manifest.
-- [X] T007 [US1] Inspected exact SDK/Yalc sources and recorded watcher and failure behavior in research. Gate result is BLOCKED because no reliable actual-publication completion signal is exposed; implementation stopped for independent Architect Review as required.
-- [ ] T008 [P] [US1] Create `compose.dev.yaml` for the independent `commerce-dev` project with the pinned Strapi host, Commerce source mount, exact PostgreSQL image `postgres:17.12-alpine3.24`, health dependency, DEV-only persistent database and media volumes, DEV env file, and exactly `127.0.0.1:13477` as its published Strapi endpoint; do not publish PostgreSQL.
-- [ ] T009 [US1] Implement the DEV process supervisor and its successful-publication event handling in `services/strapi-host/scripts/dev-watch-and-restart.mjs` and `services/strapi-host/package.json`; consume the success signal established by T007, coalesce successful updates safely, and never restart Strapi after a failed build or Yalc push. Keep PostgreSQL outside the restart path.
+- [ ] T006 [US1] Remove checkpoint-only Yalc dependency and unneeded PATH addition from host manifest, lockfile and Dockerfile; retain pinned SDK and host toolchain.
+- [ ] T007 [US1] Confirm native Compose Watch rebuild success/failure sequencing from maintained documentation/source for the supported Compose version; record evidence in research. Historical Yalc gate blocked and was superseded by Owner approval. Stop if successful build before service replacement cannot be established.
+- [ ] T008 [US1] Create compose.dev.yaml with independent commerce-dev project, pinned image, native develop.watch rebuild rules for relevant source/build inputs excluding generated files and secrets, PostgreSQL 17.12-alpine3.24, health dependency, separate DB/media volumes and loopback 13477 only. No source mount shadowing installed package.
+- [ ] T009 [US1] Implement cached DEV image build in services/strapi-host/Dockerfile: SDK build, pack, install exact package, Strapi admin build before image success. No Yalc or custom supervisor; Compose alone replaces Strapi after successful build. Keep PostgreSQL outside rebuild path.
 - [ ] T010 [US1] Update DEV operator commands, purpose, persistence, browser steps, failure behavior, and Codex/Owner boundaries in `specs/007-docker-compose-development-validation/contracts/operations.md`, `specs/007-docker-compose-development-validation/quickstart.md`, `README.md`, and `AGENTS.md`; keep ABS `AGENTS.md` unchanged.
-- [ ] T011 [US1] Prepare the DEV dynamic acceptance procedure in `specs/007-docker-compose-development-validation/quickstart.md` for Owner to verify first start, automatic successful update, browser result, failed-build/publish no-restart behavior, service logs, and retained DEV database/media; do not execute it as Codex.
+- [ ] T011 [US1] Prepare the DEV dynamic acceptance procedure in `specs/007-docker-compose-development-validation/quickstart.md` for Owner to verify first start, automatic successful update, browser result, failed-build no-replacement behavior, service logs, and retained DEV database/media; do not execute it as Codex.
 
 ## Phase 4: User Story 2 — isolated approved-SHA package validation (Priority: P1)
 
@@ -93,14 +93,14 @@
 
 - **Phase 1 Setup**: T001 → T002 → T003. Toolchain and host lock precede environment files and services.
 - **Phase 2 Foundational**: T004 and T005 depend on T001–T003; they block environment startup implementation.
-- **User Story 1 (T006–T011)**: Depends on Setup/Foundation. T007 is a hard pre-implementation gate for T009. If its evidence finds no reliable success signal, stop at T007 and request Architect Review; do not proceed with T008/T009 or devise a timer/log-only substitute.
+- **User Story 1 (T006–T011)**: Depends on Setup/Foundation. T007 is a hard gate for T008/T009; stop if native rebuild sequencing cannot be established.
 - **User Story 2 (T012–T017)**: Depends on the host foundation. T013 precedes T014 and T015. It may be developed independently of the DEV watcher after Foundation, but must preserve separate package state.
 - **User Story 3 (T018–T021)**: Depends on T008 and T012 because its two Compose projects must exist to define and exercise isolation/persistence.
 - **Cross-cutting (T022–T025)**: T022 follows command/file decisions from US1–US3. Codex source checks T023–T024 follow relevant changes and may precede dynamic checks. T025 cannot be executed before Architect review and Owner dynamic authorization.
 
 ### Story dependencies
 
-- **US1 (P1)**: Independent after Phase 2, except T007 must pass before any Strapi restart supervisor work.
+- **US1 (P1)**: Independent after Phase 2, except T007 must pass before DEV Compose implementation.
 - **US2 (P1)**: Independent after Phase 2 and reproducible host setup; no dependency on DEV runtime or package output.
 - **US3 (P1)**: Depends on US1 and US2 Compose definitions to verify separation and per-environment persistence.
 
@@ -113,7 +113,7 @@
 | T003 | T002 |
 | T004–T005 | T003 |
 | T006 | T001–T002 |
-| T007–T008 | T006; these two tasks are independent of each other |
+| T007–T008 | T006 for T007; T007 for T008 |
 | T009 | T007 and T008; T007 must pass or implementation stops for Architect Review |
 | T010 | T008–T009 |
 | T011 | T010 |
@@ -133,13 +133,13 @@
 
 ### Parallel opportunities
 
-- After Foundation, US1 and US2 implementation can proceed independently, except T007 blocks the DEV restart supervisor specifically.
+- After Foundation, US1 and US2 implementation can proceed independently, except T007 blocks DEV implementation; execute sequentially.
 - After their respective Compose files exist, Owner scenario preparation tasks T011, T017, and T021 can be edited in parallel only if changes are coordinated in `quickstart.md`; otherwise execute them sequentially to avoid same-file conflicts.
 - The README and AGENTS changes in T010 can be split by file after the public command contract is settled; no task may edit ABS documentation.
 
 ### Parallel execution examples
 
-**US1** — after T006 completes, T007 (SDK/Yalc source inspection) and T008 (DEV Compose definition) can run concurrently because they change separate files. T009 remains blocked until T007 passes.
+**US1** — execute T006 → T007 → T008 → T009 sequentially.
 
 **US2** — after the shared host foundation, T012 (VALIDATE Compose definition) and T013 (approved-SHA package command) can run concurrently because they change separate files. T014 waits for both.
 
@@ -147,4 +147,4 @@
 
 ## Implementation strategy
 
-Complete Setup/Foundation first. Implement US1's basic DEV host and watch path only after the T007 source-level signal gate passes. Implement US2 as a separate increment using the approved-SHA artifact contract. Complete US3 isolation and retention behavior across both projects. Run Codex unit/source checks only after affected changes are present. Deliver the exact remote IMPLEMENT SHA for Architect review; after static approval and exact-revision unit/source verification, Owner performs T025 dynamic validation. No stage is complete based on a prepared but unexecuted check.
+Complete Setup/Foundation first. Implement US1's basic DEV host and watch path only after the T007 native rebuild sequencing gate passes. Implement US2 as a separate increment using the approved-SHA artifact contract. Complete US3 isolation and retention behavior across both projects. Run Codex unit/source checks only after affected changes are present. Deliver the exact remote IMPLEMENT SHA for Architect review; after static approval and exact-revision unit/source verification, Owner performs T025 dynamic validation. No stage is complete based on a prepared but unexecuted check.
