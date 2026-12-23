@@ -14,10 +14,95 @@ info:
     URLs are public paths relative to the configured Strapi base URL. Private,
     unavailable, or unclassifiable files are omitted, and signed private URLs are
     never returned.
+    Feature 008 adds published Brand read routes and an optional public Product.brand property. Unpublished Brand data is never projected, and Hide mode filters affected Products before pagination across every Product-returning operation.
 servers:
   - url: /api/commerce/catalog
 security: []
 paths:
+  /brands:
+    get:
+      operationId: listCatalogBrands
+      summary: List published brands
+      description: Return only valid published Brands in ascending documentId order; eligibility precedes pagination.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of published brands, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Brand' }
+                  meta: { $ref: '#/components/schemas/Page' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /brands/{documentId}:
+    get:
+      operationId: getCatalogBrand
+      summary: Retrieve a published brand
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Published Brand
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Brand' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Unknown or unpublished Brand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /brands/{documentId}/products:
+    get:
+      operationId: listCatalogBrandProducts
+      summary: List eligible Products associated with a published Brand
+      description: Products span categories; existing eligibility and Hide filtering apply before pagination.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Eligible Product page, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+                  meta: { $ref: '#/components/schemas/Page' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Unknown or unpublished Brand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /categories:
     get:
       operationId: listCatalogCategories
@@ -272,6 +357,34 @@ components:
           example: []
           items:
             $ref: '#/components/schemas/ImageMediaItem'
+        brand:
+          allOf:
+            - $ref: '#/components/schemas/ProductBrand'
+          description: Omitted when unbranded or when the associated Brand is unpublished.
+    ProductBrand:
+      type: object
+      additionalProperties: false
+      required: [documentId, name, slug]
+      properties:
+        documentId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        slug: { type: string, minLength: 1 }
+        logo:
+          allOf: [{ $ref: '#/components/schemas/ImageMediaItem' }]
+          nullable: true
+        description: { type: string, nullable: true }
+    Brand:
+      type: object
+      additionalProperties: false
+      required: [documentId, name, slug]
+      properties:
+        documentId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        slug: { type: string, minLength: 1 }
+        logo:
+          allOf: [{ $ref: '#/components/schemas/ImageMediaItem' }]
+          nullable: true
+        description: { type: string, nullable: true }
     MediaItem:
       type: object
       additionalProperties: false

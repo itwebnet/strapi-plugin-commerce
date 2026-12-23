@@ -57,6 +57,25 @@ export default ({ strapi }: { strapi: any }) => ({
       ctx.body = page;
     } catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
   },
+  async listBrands(ctx: any) {
+    try { ctx.body = await readPublicCatalog(strapi, 'brands', parsePage(ctx.query)); }
+    catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
+  async getBrand(ctx: any) {
+    if (Object.keys(ctx.query).length) return publicError(ctx, 400, 'Query parameters are not supported.');
+    try {
+      const data = await readPublicCatalog(strapi, 'brand', { documentId: ctx.params.documentId });
+      if (!data) return publicError(ctx, 404, 'Catalog item not found');
+      ctx.body = { data };
+    } catch { publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
+  async listBrandProducts(ctx: any) {
+    try {
+      const page = await readPublicCatalog(strapi, 'brandProducts', { ...parsePage(ctx.query), documentId: ctx.params.documentId });
+      if (!page) return publicError(ctx, 404, 'Catalog item not found');
+      ctx.body = page;
+    } catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
   async listProducts(ctx: any) {
     try { const page = await readPublicCatalog(strapi, 'products', parsePage(ctx.query));
       ctx.body = page; }

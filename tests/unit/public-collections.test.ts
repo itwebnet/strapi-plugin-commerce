@@ -27,6 +27,7 @@ test('public collection detail uses published snapshot membership, publication g
     collectionMembershipIds: ['collection-a', 'secret-id'], variants: undefined };
   const variant = { ...apparelVariant, id: 4, publishedAt: 'now', product };
   const rows: Record<string, any[]> = {
+    [UIDS.brand]: [],
     [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
     [UIDS.category]: [category], [UIDS.collection]: [collection], [UIDS.product]: [product], [UIDS.variant]: [variant],
   };
@@ -62,6 +63,7 @@ test('collection reader filters by published membership before pagination and so
     documentId, publishedAt: 'now', category, collectionMembershipIds: documentId === 'product-b' ? ['other'] : ['collection-a'] }));
   const variants = products.map((product, index) => ({ ...apparelVariant, id: 30 + index, documentId: `variant-${index}`, publishedAt: 'now', product }));
   const rows: Record<string, any[]> = {
+    [UIDS.brand]: [],
     [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
     [UIDS.category]: [category], [UIDS.collection]: [collection], [UIDS.product]: products, [UIDS.variant]: variants,
   };
@@ -83,6 +85,7 @@ test('collection detail pages eligible memberships after scanning beyond one nat
   const variants = products.map((product, index) => ({ ...apparelVariant, id: 1000 + index,
     documentId: `variant-${String(index).padStart(3, '0')}`, publishedAt: 'now', product }));
   const rows: Record<string, any[]> = {
+    [UIDS.brand]: [],
     [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
     [UIDS.category]: [category], [UIDS.collection]: [collection], [UIDS.product]: products, [UIDS.variant]: variants,
   };

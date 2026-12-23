@@ -28,11 +28,11 @@ const strapiByRoot = new Map<string, ValidationStrapi>();
 
 const roots = new Set([
   'attributes', 'allowedValues', 'displayName', 'key', 'level', 'valueType', 'required', 'category', 'product',
-  'sku', 'priceAmount', 'currency', 'stock', 'name', 'status', 'documentId', 'variants', 'collections', 'media', 'parentDocumentId', 'sortOrder',
+  'sku', 'priceAmount', 'currency', 'stock', 'name', 'slug', 'unpublishBehavior', 'brand', 'status', 'documentId', 'variants', 'collections', 'media', 'parentDocumentId', 'sortOrder',
 ]);
 const safeReason = /^[A-Z][A-Z0-9_]{0,47}$/;
 const safeSegment = /^[A-Za-z][A-Za-z0-9_]*$/;
-const safeField = /^(?:attributes|allowedValues|category|product|variants|collections|media|displayName|key|level|valueType|required|sku|priceAmount|currency|stock|name|status|documentId|parentDocumentId|sortOrder)$/;
+const safeField = /^(?:attributes|allowedValues|category|product|brand|brandDocumentId|variants|collections|media|displayName|key|level|valueType|required|sku|priceAmount|currency|stock|name|slug|unpublishBehavior|status|documentId|parentDocumentId|sortOrder)$/;
 const NATIVE_READ_ACTION = 'plugin::content-manager.explorer.read';
 
 export function registerValidationContext(root: string, strapi: ValidationStrapi): void {

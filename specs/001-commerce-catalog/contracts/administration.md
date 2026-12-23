@@ -21,10 +21,15 @@ directly. A save request cannot grant itself publication permission. Attribute
 definitions are administrative content, with their own model permissions.
 Do not grant end-user roles catalog mutation permissions or expose generic
 content API CRUD. Do not expose commerce models through GraphQL: if the optional
-host GraphQL plugin is enabled, explicitly disable Shadow CRUD for all four UIDs
+host GraphQL plugin is enabled, explicitly disable Shadow CRUD for every Commerce UID
 before schema generation via the native extension service. No GraphQL dependency
 is required. Public routes are explicitly anonymous read-only handlers; tokens do
 not widen their output.
+
+The canonical public API contract includes the Feature 008 published Brand
+collection, detail and products routes, and the optional published `Product.brand`
+projection in [openapi.yaml](./openapi.yaml). Existing Product eligibility,
+privacy and pagination rules apply consistently to those routes.
 
 Direct raw SQL/Query Engine writes, imports/restores and arbitrary host plugins
 are not supported commerce mutation interfaces. An application extending the

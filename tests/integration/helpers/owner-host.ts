@@ -145,16 +145,16 @@ function assertAcceptedFeature002Artifact(): { sourceSha: string; artifactPath: 
   return { sourceSha, artifactPath: path.resolve(artifactPath), artifactSha };
 }
 
-export function assertApprovedSource(): { repo: string; sha: string } {
+export function assertApprovedSource(expectedBranch = '003-product-collections'): { repo: string; sha: string } {
   const repo = process.env.COMMERCE_REPO ?? '/mnt/build-ssd/Projects/strapi-plugin-commerce';
   const approved = process.env.APPROVED_SHA;
   if (!approved || !/^[0-9a-f]{40}$/.test(approved)) throw new Error('Set APPROVED_SHA to the full 40-character Architect-approved source commit.');
   const branch = command(['-C', repo, 'branch', '--show-current']);
   const head = command(['-C', repo, 'rev-parse', 'HEAD']);
   const remote = command(['-C', repo, 'remote', 'get-url', 'origin']);
-  const remoteSha = command(['-C', repo, 'ls-remote', 'origin', 'refs/heads/003-product-collections']).split('\t')[0];
+  const remoteSha = command(['-C', repo, 'ls-remote', 'origin', `refs/heads/${expectedBranch}`]).split('\t')[0];
   const status = command(['-C', repo, 'status', '--porcelain']);
-  if (branch !== '003-product-collections' || head !== approved || remoteSha !== approved ||
+  if (branch !== expectedBranch || head !== approved || remoteSha !== approved ||
     remote !== 'https://github.com/itwebnet/strapi-plugin-commerce.git' || status !== '') {
     throw new Error('Source guard failed: branch, local/remote SHA, origin or worktree does not match the approved clean revision.');
   }
@@ -177,8 +177,8 @@ export function assertLocalOrigin(value: string): string {
   return url.origin;
 }
 
-export async function assertRunningOwnerHost(baseUrl: string): Promise<void> {
-  assertApprovedSource();
+export async function assertRunningOwnerHost(baseUrl: string, expectedBranch = '003-product-collections'): Promise<void> {
+  assertApprovedSource(expectedBranch);
   const origin = assertLocalOrigin(baseUrl);
   const hostDir = process.env.COMMERCE_HOST_DIR;
   const database = process.env.COMMERCE_DATABASE_NAME;

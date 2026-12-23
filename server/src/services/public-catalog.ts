@@ -12,7 +12,8 @@ export type PublicMediaItem = { type: CatalogMediaKind; url: string; mime: strin
   caption: string | null; width: number | null; height: number | null };
 export type PublicMediaPolicy = { configuredProvider?: unknown; providerIsPrivate: boolean };
 export type PublicVariantSource = { documentId: string; sku: string; attributes?: unknown; priceAmount: string; currency: string; stock: number; media?: PublicMediaSource[]; product?: PublicProductSource };
-export type PublicProductSource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[]; category?: PublicCategorySource; variants?: PublicVariantSource[] };
+export type PublicBrandSource = { documentId: string; name: string; slug: string; logo?: PublicMediaSource | null; description?: string | null };
+export type PublicProductSource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[]; category?: PublicCategorySource; variants?: PublicVariantSource[]; brand?: PublicBrandSource; brandDocumentId?: unknown };
 export type PublicCategorySource = CategoryHierarchySnapshot & { name: string; attributes?: unknown; media?: PublicMediaSource[]; id?: number };
 
 /** Local Upload URLs are public only when both the configured and stored provider are local and the native provider is not private. */
@@ -90,7 +91,24 @@ export function projectProduct(product: PublicProductSource, definitions: Attrib
     .sort((a, b) => a.documentId.localeCompare(b.documentId)).map((variant) => projectVariant(variant, mediaPolicy));
   if (!variants.length) return undefined;
   return { documentId: product.documentId, name: product.name, attributes: product.attributes ?? {},
-    category: projectCategory(product.category, mediaPolicy), variants, media: projectPublicMedia(product.media, mediaPolicy, ['image']) };
+    category: projectCategory(product.category, mediaPolicy), variants, media: projectPublicMedia(product.media, mediaPolicy, ['image']),
+    ...(product.brand ? { brand: { documentId: product.brand.documentId, name: product.brand.name, slug: product.brand.slug,
+      logo: projectPublicMedia(product.brand.logo ? [product.brand.logo] : [], mediaPolicy, ['image'])[0] ?? null,
+      ...(product.brand.description !== undefined ? { description: product.brand.description } : {}) } } : {}) };
+}
+
+function publicBrand(row: any, sanitized: any): PublicBrandSource | undefined {
+  if (!row?.publishedAt || typeof row.documentId !== 'string' || sanitized?.documentId !== row.documentId ||
+    typeof sanitized.name !== 'string' || !sanitized.name.trim() || typeof sanitized.slug !== 'string' || !sanitized.slug.trim()) return undefined;
+  return { documentId: row.documentId, name: sanitized.name, slug: sanitized.slug,
+    logo: sanitized.logo && typeof sanitized.logo === 'object' ? sanitized.logo : null,
+    ...(typeof sanitized.description === 'string' ? { description: sanitized.description } : {}) };
+}
+
+function projectBrandDto(brand: PublicBrandSource, mediaPolicy?: PublicMediaPolicy): Record<string, unknown> {
+  return { documentId: brand.documentId, name: brand.name, slug: brand.slug,
+    logo: projectPublicMedia(brand.logo ? [brand.logo] : [], mediaPolicy, ['image'])[0] ?? null,
+    ...(brand.description !== undefined ? { description: brand.description } : {}) };
 }
 
 export function paginate<T>(items: T[], limit: number, offset: number): { data: T[]; meta: { limit: number; offset: number; hasMore: boolean } } {
@@ -106,7 +124,7 @@ async function findAll(strapi: any, uid: string, params: Record<string, unknown>
   return strapi.documents(uid).findMany(params);
 }
 
-export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categoriesTree' | 'category' | 'categoryProducts' | 'products' | 'product' | 'collections' | 'collection', args: { documentId?: string; limit?: number; offset?: number }): Promise<any> {
+export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categoriesTree' | 'category' | 'categoryProducts' | 'products' | 'product' | 'collections' | 'collection' | 'brands' | 'brand' | 'brandProducts', args: { documentId?: string; limit?: number; offset?: number }): Promise<any> {
   return withReadLock(strapi, async () => {
     if (kind === 'collections') {
       const raw = await findAll(strapi, UIDS.collection, { status: 'published' });
@@ -121,6 +139,28 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
       return paginate(collections.sort((a, b) => a.documentId.localeCompare(b.documentId)), args.limit ?? 25, args.offset ?? 0);
     }
     const mediaPolicy = await resolveMediaPolicy(strapi);
+    const publishedBrands = new Map<string, PublicBrandSource>();
+    const needsBrandRows = ['brands', 'brand', 'brandProducts', 'products', 'product', 'categoryProducts', 'collection'].includes(kind);
+    if (needsBrandRows) {
+      const rawPublishedBrands = await findAll(strapi, UIDS.brand, { status: 'published', populate: { logo: true } });
+      for (const raw of rawPublishedBrands) {
+        if (!raw.publishedAt || typeof raw.documentId !== 'string') continue;
+        const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.brand], { auth: null });
+        const dto = publicBrand(raw, sanitized);
+        if (dto) publishedBrands.set(dto.documentId, dto);
+      }
+    }
+    if (kind === 'brands') return paginate([...publishedBrands.values()].sort((a, b) => a.documentId.localeCompare(b.documentId)
+      ).map((brand) => projectBrandDto(brand, mediaPolicy)), args.limit ?? 25, args.offset ?? 0);
+    if (kind === 'brand') {
+      const brand = publishedBrands.get(args.documentId ?? '');
+      return brand ? projectBrandDto(brand, mediaPolicy) : undefined;
+    }
+    const rawDraftBrands = ['brandProducts', 'products', 'product', 'categoryProducts', 'collection'].includes(kind)
+      ? await findAll(strapi, UIDS.brand, { status: 'draft' }) : [];
+    const draftModes = new Map<string, unknown>(rawDraftBrands.filter((row: any) => typeof row.documentId === 'string')
+      .map((row: any) => [row.documentId, row.unpublishBehavior ?? 'keep-products-visible']));
+    if (kind === 'brandProducts' && !publishedBrands.has(args.documentId ?? '')) return undefined;
     const definitions = definitionsFor(await findAll(strapi, UIDS.definition, { populate: { category: true } }));
     const rawCategories = await findAll(strapi, UIDS.category, { status: 'published', populate: { media: true } });
     // Match physical published relations as well as logical identity. Do not
@@ -163,16 +203,29 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
       }
     }
     if (kind === 'collection' && !collections.has(args.documentId ?? '')) return undefined;
-    const rawProducts = await findAll(strapi, UIDS.product, { status: 'published', populate: { category: true, media: true } });
+    const rawProducts = await findAll(strapi, UIDS.product, { status: 'published', populate: { category: true, media: true, brand: true } });
     const products = new Map<number, PublicProductSource>();
     const membershipByProduct = new Map<string, string[]>();
     for (const raw of rawProducts) {
       if (!raw.publishedAt || raw.id == null) continue;
       const category = categories.get(raw.category?.id);
       if (!category || category.documentId !== raw.category?.documentId) continue;
+      let publicBrand: PublicBrandSource | undefined;
+      const logicalBrandId = raw.brandDocumentId == null ? null : raw.brandDocumentId;
+      const nativeBrandId = typeof raw.brand?.documentId === 'string' ? raw.brand.documentId : undefined;
+      if (logicalBrandId !== null) {
+        if (typeof logicalBrandId !== 'string' || !logicalBrandId || (nativeBrandId && nativeBrandId !== logicalBrandId)) throw new Error('Invalid Product Brand identity.');
+        publicBrand = publishedBrands.get(logicalBrandId);
+        if (!publicBrand) {
+          const mode = draftModes.get(logicalBrandId);
+          if (mode === 'hide-products') continue;
+          if (mode === 'detach-products') throw new Error('Unpublished Detach Brand retains a Product reference.');
+          if (mode !== 'keep-products-visible') throw new Error('Product references an unavailable Brand.');
+        }
+      } else if (nativeBrandId) throw new Error('Product Brand snapshot is missing.');
       const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.product], { auth: null });
       if (sanitized.documentId !== raw.documentId) continue;
-      products.set(raw.id, { ...sanitized, category, variants: [] });
+      products.set(raw.id, { ...sanitized, category, variants: [], ...(publicBrand ? { brand: publicBrand } : {}), brandDocumentId: logicalBrandId });
       if (kind === 'collection') {
         membershipByProduct.set(raw.documentId, validateMembershipSnapshot(raw.collectionMembershipIds));
       }
@@ -189,6 +242,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
     const projected = [...products.values()].map((product) => projectProduct(product, definitions, mediaPolicy)).filter(Boolean)
       .sort((a: any, b: any) => a.documentId.localeCompare(b.documentId));
     if (kind === 'product') return projected.find((product: any) => product.documentId === args.documentId);
+    if (kind === 'brandProducts') return paginate(projected.filter((product: any) => product.brand?.documentId === args.documentId), args.limit ?? 25, args.offset ?? 0);
     if (kind === 'categoryProducts') {
       const direct = projected.filter((product: any) => product.category.documentId === args.documentId);
       return paginate(direct, args.limit ?? 25, args.offset ?? 0);

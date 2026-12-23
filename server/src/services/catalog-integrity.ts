@@ -1,14 +1,40 @@
 import { issue, type CatalogErrorItem } from './errors';
 import { UIDS } from '../uids';
 
-export type CatalogRecordKind = 'category' | 'product' | 'variant' | 'definition' | 'collection' | 'unknown';
+export type CatalogRecordKind = 'category' | 'product' | 'variant' | 'definition' | 'collection' | 'brand' | 'unknown';
 export function classifyCatalogUid(uid: string): CatalogRecordKind {
   if (uid === UIDS.category) return 'category';
   if (uid === UIDS.product) return 'product';
   if (uid === UIDS.variant) return 'variant';
   if (uid === UIDS.definition) return 'definition';
   if (uid === UIDS.collection) return 'collection';
+  if (uid === UIDS.brand) return 'brand';
   return 'unknown';
+}
+
+export type BrandValueOwner = { documentId: string; value: string; status?: string };
+
+/** Stable locale-independent normalization shared by draft/published brand uniqueness checks. */
+export function normalizeBrandValue(value: string): string {
+  return value.normalize('NFKC').trim().toLowerCase().normalize('NFKC');
+}
+
+export function findBrandConflict(candidate: BrandValueOwner, owners: BrandValueOwner[]): BrandValueOwner | undefined {
+  const normalized = normalizeBrandValue(candidate.value);
+  if (!normalized) return undefined;
+  return owners.find((owner) => owner.documentId !== candidate.documentId && normalizeBrandValue(owner.value) === normalized);
+}
+
+export function validateBrandFields(candidate: { name?: unknown; slug?: unknown }, publish: boolean): CatalogErrorItem[] {
+  if (!publish) return [];
+  const errors: CatalogErrorItem[] = [];
+  if (typeof candidate.name !== 'string' || !normalizeBrandValue(candidate.name)) {
+    errors.push(issue('name', 'A nonblank brand name is required for publication.', 'INCOMPLETE_PUBLICATION'));
+  }
+  if (typeof candidate.slug !== 'string' || !normalizeBrandValue(candidate.slug)) {
+    errors.push(issue('slug', 'A nonblank brand slug is required for publication.', 'INCOMPLETE_PUBLICATION'));
+  }
+  return errors;
 }
 
 export type CatalogMediaKind = 'image' | 'video';

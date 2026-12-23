@@ -3,7 +3,8 @@ info:
   title: Strapi Commerce Public Brands Extension
   version: 1.0.0
   description: >-
-    PLAN proposal for the additive anonymous read-only Brand API. Existing public
+    Additive anonymous read-only Brand API, synchronized with the canonical Feature 001
+    contract. Existing public
     catalog pagination, errors, eligibility, sanitization and media rules remain
     those in Feature 001. Hide mode filters eligible products before pagination
     on every existing and new product-returning route. Product.brand is an

@@ -2,15 +2,18 @@ import { UIDS } from '../uids';
 import { createHostValidationError, issue, registerValidationContext, type CatalogErrorItem } from './errors';
 import { decodeAttributeMapInput, validateAttributeMap, type AttributeDefinition } from './attribute-validation';
 import { validateCommercial } from './commercial-validation';
-import { classifyCatalogUid, findSkuConflict, resolveMediaAssociationIds, validateMediaFileKinds, validateRelationCandidate } from './catalog-integrity';
+import { classifyCatalogUid, findSkuConflict, findBrandConflict, normalizeBrandValue, resolveMediaAssociationIds,
+  validateBrandFields, validateMediaFileKinds, validateRelationCandidate } from './catalog-integrity';
 import { validateDefinitionSave, validateDefinitionDelete } from './attribute-definition-service';
 import { validateCategory, validateCategoryHierarchy, validateCategoryDelete, nextCategorySortOrder } from './category-service';
-import { validateProduct } from './product-service';
+import { validateProduct, discardCallerBrandSnapshot, productBrandDocumentId, restoreDraftBrand, stampDraftBrand,
+  validateBrandAssignment, brandSnapshotForPublish } from './product-service';
 import { validateVariant } from './variant-service';
 import { canonicalMembershipIds, collectionIdsFromRelation, discardCallerMembershipSnapshot, removeDeletedCollectionMembership, restoreDraftMembership,
   stampDraftMembership, validateCollectionName, validateMembershipSnapshot } from './collection-service';
 import { withCatalogTransaction } from './catalog-transaction';
 import { assertNativeCategoryPlacementAccess } from './category-tree-admin';
+import { applyBrandLifecycle, captureBrandLifecycle, isBrandMode, savedBrandDraft, type CapturedBrandLifecycle } from './brand-service';
 
 type StrapiLike = {
   documents: ((uid: string) => any) & { use: (middleware: (context: any, next: () => Promise<any>) => Promise<any>) => void };
@@ -32,8 +35,9 @@ const inverseFields: Record<string, string[]> = {
 };
 function populateFor(uid: string): Record<string, unknown> {
   if (uid === UIDS.collection) return {};
+  if (uid === UIDS.brand) return { logo: true };
   if (uid === UIDS.category) return { products: true, media: true };
-  if (uid === UIDS.product) return { category: true, variants: true, collections: true, media: true };
+  if (uid === UIDS.product) return { category: true, variants: true, collections: true, media: true, brand: true };
   if (uid === UIDS.variant) return { product: { populate: { category: true } }, media: true };
   return { category: true };
 }
@@ -200,7 +204,7 @@ async function unchangedInverseEcho(strapi: StrapiLike, uid: string, value: any,
   return false;
 }
 
-async function relationCandidate(strapi: StrapiLike, uid: string, field: 'category' | 'product', data: Record<string, any>, current: any,
+async function relationCandidate(strapi: StrapiLike, uid: string, field: 'category' | 'product' | 'brand', data: Record<string, any>, current: any,
   parentUid: string, required = true): Promise<{ target?: string; errors: CatalogErrorItem[] }> {
   if (!Object.hasOwn(data, field)) return { target: relationDocumentId(current?.[field]), errors: [] };
   const resolved = await resolveRelation(strapi, parentUid, relationDocumentId(current?.[field]), data[field], field, required);
@@ -257,7 +261,10 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
     if (!validateCollectionName(name)) throw await createHostValidationError(strapi.dirs.app.root, [issue('name', 'Collection name must not be blank.', 'COLLECTION_INVALID')]);
     return;
   }
-  if (uid === UIDS.product) discardCallerMembershipSnapshot(data);
+  if (uid === UIDS.product) {
+    discardCallerMembershipSnapshot(data);
+    discardCallerBrandSnapshot(data);
+  }
   const current = documentId ? await strapi.documents(uid).findOne({ documentId, ...(uid === UIDS.definition ? {} : {status: 'draft'}), populate: populateFor(uid) }) : undefined;
   if (uid === UIDS.category) {
     const oldParent = current?.parentDocumentId ?? null;
@@ -288,6 +295,22 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
   const publish = status === 'published' || status === 'publish';
   const errors: CatalogErrorItem[] = [];
 
+  if (uid === UIDS.brand) {
+    errors.push(...validateBrandFields(candidate, publish));
+    if (!isBrandMode(candidate.unpublishBehavior ?? 'keep-products-visible')) {
+      errors.push(issue('unpublishBehavior', 'Brand unpublish behavior is invalid.', 'RELATIONSHIP_CONFLICT'));
+    }
+    const versions = [await allRows(strapi, UIDS.brand, 'draft'), await allRows(strapi, UIDS.brand, 'published')].flat();
+    for (const field of ['name', 'slug'] as const) {
+      const value = candidate[field];
+      if (typeof value !== 'string' || !normalizeBrandValue(value)) continue;
+      const conflict = findBrandConflict({ documentId: clone ? '__new__' : documentId ?? '__new__', value },
+        versions.filter((row) => typeof row[field] === 'string').map((row) => ({ documentId: row.documentId, value: row[field] })));
+      if (conflict) errors.push({ ...issue(field, `Brand ${field} is already in use.`, 'RELATIONSHIP_CONFLICT'),
+        references: [{ uid: UIDS.brand, documentId: conflict.documentId, field }] });
+    }
+  }
+
   if (uid === UIDS.product && publish) {
     try {
       const savedIds = validateMembershipSnapshot(current?.collectionMembershipIds);
@@ -312,7 +335,9 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
   errors.push(...await validateMediaAssociationCandidate(strapi, uid, current?.media, data.media,
     Object.hasOwn(data, 'media'), publish));
 
-  if (uid === UIDS.category) {
+  if (uid === UIDS.brand) {
+    // Brand validation above is independent of Product/category graph rules.
+  } else if (uid === UIDS.category) {
     const categoryId = clone ? '__new__' : documentId ?? '__new__';
     const defs = await definitionsFor(strapi, categoryId);
     errors.push(...validateCategory(candidate, defs, categoryId, publish));
@@ -379,7 +404,23 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
     }
   } else if (uid === UIDS.product) {
     const parent = await relationCandidate(strapi, uid, 'category', data, current, UIDS.category);
+    const brand = await relationCandidate(strapi, uid, 'brand', data, current, UIDS.brand, false);
     errors.push(...parent.errors);
+    errors.push(...brand.errors);
+    if (brand.target) {
+      const brandDraft = await strapi.documents(UIDS.brand).findOne({ documentId: brand.target, status: 'draft' });
+      const brandPublished = await strapi.documents(UIDS.brand).findOne({ documentId: brand.target, status: 'published' });
+      if (!brandDraft?.documentId) errors.push(issue('brand', 'A retained logical Brand is required.', 'RELATIONSHIP_CONFLICT'));
+      else {
+        errors.push(...validateBrandAssignment({ documentId: brand.target, publishedAt: brandPublished?.publishedAt ?? null,
+          unpublishBehavior: brandDraft.unpublishBehavior ?? 'keep-products-visible' }));
+      }
+    }
+    if (publish) {
+      const storedBrandId = current?.brandDocumentId == null ? null : brandSnapshotForPublish(current.brandDocumentId);
+      const relationBrandId = current?.brand == null ? null : productBrandDocumentId(current.brand);
+      if (relationBrandId !== storedBrandId) errors.push(issue('brand', 'Saved Product Brand relation is inconsistent.', 'RELATIONSHIP_CONFLICT'));
+    }
     const categoryId = parent.target;
     if (categoryId) {
       const definitions = await definitionsFor(strapi, categoryId);
@@ -545,6 +586,7 @@ async function validatePostcondition(strapi: StrapiLike, uid: string, action: st
 }
 
 type CatalogGraph = {
+  brands: any[]; publishedBrands: any[];
   categories: any[]; publishedCategories: any[];
   collections: any[]; publishedCollections: any[];
   products: any[]; publishedProducts: any[];
@@ -554,12 +596,14 @@ type CatalogGraph = {
 
 async function readGraph(strapi: StrapiLike): Promise<CatalogGraph> {
   return {
+    brands: await allRows(strapi, UIDS.brand, 'draft'),
+    publishedBrands: await allRows(strapi, UIDS.brand, 'published'),
     categories: await allRows(strapi, UIDS.category, 'draft'),
     publishedCategories: await allRows(strapi, UIDS.category, 'published'),
     collections: await allRows(strapi, UIDS.collection, 'draft'),
     publishedCollections: await allRows(strapi, UIDS.collection, 'published'),
-    products: await allRows(strapi, UIDS.product, 'draft', { category: true }),
-    publishedProducts: await allRows(strapi, UIDS.product, 'published', { category: true }),
+    products: await allRows(strapi, UIDS.product, 'draft', { category: true, brand: true }),
+    publishedProducts: await allRows(strapi, UIDS.product, 'published', { category: true, brand: true }),
     variants: await allRows(strapi, UIDS.variant, 'draft', { product: true }),
     publishedVariants: await allRows(strapi, UIDS.variant, 'published', { product: true }),
     definitions: await allRows(strapi, UIDS.definition, undefined, { category: true }),
@@ -569,6 +613,7 @@ async function readGraph(strapi: StrapiLike): Promise<CatalogGraph> {
 function anchorMap(graph: CatalogGraph): Map<string, string | undefined> {
   const anchors = new Map<string, string | undefined>();
   for (const [uid, rows, field] of [
+    [UIDS.brand, graph.brands, ''],
     [UIDS.category, graph.categories, ''],
     [UIDS.collection, graph.collections, ''],
     [UIDS.product, graph.products, 'category'],
@@ -577,40 +622,71 @@ function anchorMap(graph: CatalogGraph): Map<string, string | undefined> {
   ] as const) {
     for (const row of rows) anchors.set(`${uid}:${row.documentId}`, field ? relationDocumentId(row[field]) : undefined);
   }
+  for (const row of graph.products) anchors.set(`${UIDS.product}:${row.documentId}:brand:draft`, row.brandDocumentId ?? relationDocumentId(row.brand));
+  for (const row of graph.publishedProducts) anchors.set(`${UIDS.product}:${row.documentId}:brand:published`, row.brandDocumentId ?? relationDocumentId(row.brand));
   return anchors;
 }
 
 function graphReference(graph: CatalogGraph, key: string): CatalogErrorItem['references'] {
   const uid = Object.values(UIDS).find((candidate) => key.startsWith(`${candidate}:`));
   if (!uid) return undefined;
-  const documentId = key.slice(uid.length + 1);
+  const suffix = uid === UIDS.product ? key.match(/:brand:(draft|published)$/)?.[1] : undefined;
+  const documentId = key.slice(uid.length + 1).replace(/:brand:(?:draft|published)$/, '');
   const rows = uid === UIDS.category ? [...graph.categories, ...graph.publishedCategories]
+    : uid === UIDS.brand ? [...graph.brands, ...graph.publishedBrands]
     : uid === UIDS.collection ? [...graph.collections, ...graph.publishedCollections]
     : uid === UIDS.product ? [...graph.products, ...graph.publishedProducts]
       : uid === UIDS.variant ? [...graph.variants, ...graph.publishedVariants] : graph.definitions;
   const row = rows.find((item) => item.documentId === documentId);
   if (!row) return undefined;
-  const field = uid === UIDS.product ? 'category' : uid === UIDS.variant ? 'product' : uid === UIDS.definition ? 'category' : 'documentId';
-  return [{ uid, documentId, field, ...(row.publishedAt ? { status: 'published' as const } : { status: 'draft' as const }) }];
+  const field = suffix ? 'brand' : uid === UIDS.product ? 'category' : uid === UIDS.variant ? 'product' : uid === UIDS.definition ? 'category' : 'documentId';
+  const status = suffix === 'published' || (!suffix && row.publishedAt) ? 'published' as const : 'draft' as const;
+  return [{ uid, documentId, field, status }];
 }
 
 async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, after: CatalogGraph, uid: string, action: string,
-  ids: string[]): Promise<void> {
+  ids: string[], allowBrandDetach = false): Promise<void> {
   const errors: CatalogErrorItem[] = [];
   const previous = anchorMap(before);
   const current = anchorMap(after);
   const allowed = new Set(ids.map((id) => `${uid}:${id}`));
   for (const [key, parent] of previous) {
     if (action.startsWith('delete') && allowed.has(key)) continue;
-    if (!current.has(key) || (current.get(key) !== parent && !(action === 'update' && allowed.has(key)))) {
+    const brandReferenceKey = key.startsWith(`${UIDS.product}:`) && /:brand:(?:draft|published)$/.test(key);
+    const targetProductId = brandReferenceKey ? key.slice(`${UIDS.product}:`.length).replace(/:brand:(?:draft|published)$/, '') : undefined;
+    const allowedProductWrite = Boolean(uid === UIDS.product && targetProductId && allowed.has(`${UIDS.product}:${targetProductId}`) && ['create', 'update', 'clone', 'publish', 'discardDraft', 'delete'].includes(action));
+    const allowedBrandDetach = Boolean(allowBrandDetach && uid === UIDS.brand && parent === ids[0] && !current.get(key));
+    if (!current.has(key) || (current.get(key) !== parent && !(action === 'update' && allowed.has(key)) && !allowedProductWrite && !allowedBrandDetach)) {
       errors.push({ ...issue('attributes', 'Native operation changed or removed an unrelated retained logical association.', 'RELATIONSHIP_CONFLICT'),
         references: graphReference(after, key) ?? graphReference(before, key) });
     }
   }
   for (const key of current.keys()) {
-    if (!previous.has(key) && !((action === 'create' || action === 'clone') && allowed.has(key))) {
+    const brandReferenceKey = key.startsWith(`${UIDS.product}:`) && /:brand:(?:draft|published)$/.test(key);
+    const targetProductId = brandReferenceKey ? key.slice(`${UIDS.product}:`.length).replace(/:brand:(?:draft|published)$/, '') : undefined;
+    const allowedProductWrite = Boolean(uid === UIDS.product && targetProductId && allowed.has(`${UIDS.product}:${targetProductId}`) && ['create', 'update', 'clone', 'publish', 'discardDraft', 'delete'].includes(action));
+    if (!previous.has(key) && !((action === 'create' || action === 'clone') && allowed.has(key)) && !allowedProductWrite) {
       errors.push({ ...issue('documentId', 'Native operation created an unexpected logical document.', 'RELATIONSHIP_CONFLICT'),
         references: graphReference(after, key) });
+    }
+  }
+
+  const brandDraftIds = new Set(after.brands.map((row) => row.documentId));
+  const publishedBrandIds = new Set(after.publishedBrands.map((row) => row.documentId));
+  for (const [published, rows] of [[false, after.products], [true, after.publishedProducts]] as const) {
+    for (const row of rows) {
+      const snapshot = row.brandDocumentId == null ? null : row.brandDocumentId;
+      const relation = relationDocumentId(row.brand) ?? null;
+      const reference = { uid: UIDS.product, documentId: row.documentId, field: 'brand', status: published ? 'published' as const : 'draft' as const };
+      if (snapshot !== null && (typeof snapshot !== 'string' || !snapshot || !brandDraftIds.has(snapshot))) {
+        errors.push({ ...issue('brand', 'Product Brand snapshot has no retained logical Brand.', 'RELATIONSHIP_CONFLICT'), references: [reference] });
+      } else if (relation && snapshot !== relation) {
+        errors.push({ ...issue('brand', 'Native Product Brand relation and logical snapshot disagree.', 'RELATIONSHIP_CONFLICT'), references: [reference] });
+      } else if (!published && Boolean(snapshot) !== Boolean(relation)) {
+        errors.push({ ...issue('brand', 'Draft Product Brand relation and logical snapshot disagree.', 'RELATIONSHIP_CONFLICT'), references: [reference] });
+      } else if (published && relation && !publishedBrandIds.has(relation)) {
+        errors.push({ ...issue('brand', 'Published Product points to a non-published Brand relation.', 'RELATIONSHIP_CONFLICT'), references: [reference] });
+      }
     }
   }
 
@@ -768,8 +844,30 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
       }
       if (context.action === 'discardDraft') await validateDiscard(strapi, context.uid, context.params.documentId);
 
+      let brandLifecycle: CapturedBrandLifecycle | undefined;
+      if (context.uid === UIDS.brand && context.action === 'delete') {
+        brandLifecycle = await captureBrandLifecycle(strapi, context.params.documentId, 'delete');
+      } else if (context.uid === UIDS.brand && context.action === 'unpublish') {
+        const draft = await savedBrandDraft(strapi, context.params.documentId);
+        const behavior = draft?.unpublishBehavior ?? 'keep-products-visible';
+        if (!isBrandMode(behavior)) throw await createHostValidationError(strapi.dirs.app.root, [issue('unpublishBehavior', 'Brand unpublish behavior is invalid.', 'RELATIONSHIP_CONFLICT')]);
+        brandLifecycle = await captureBrandLifecycle(strapi, context.params.documentId, 'unpublish', behavior);
+      } else if (context.uid === UIDS.brand && context.action === 'update') {
+        const id = context.params.documentId;
+        const draft = await savedBrandDraft(strapi, id);
+        const published = await strapi.documents(UIDS.brand).findOne({ documentId: id, status: 'published' });
+        const mode = context.params.data?.unpublishBehavior ?? draft?.unpublishBehavior ?? 'keep-products-visible';
+        if (!published && mode === 'detach-products') brandLifecycle = await captureBrandLifecycle(strapi, id, 'detach-mode', mode);
+      }
+
       const publishMembership = context.uid === UIDS.product && context.action === 'publish'
         ? validateMembershipSnapshot((await strapi.documents(UIDS.product).findOne({ documentId: ids[0], status: 'draft' }))?.collectionMembershipIds)
+        : undefined;
+      const publishBrandSnapshot = context.uid === UIDS.product && context.action === 'publish'
+        ? brandSnapshotForPublish((await strapi.documents(UIDS.product).findOne({ documentId: ids[0], status: 'draft' }))?.brandDocumentId)
+        : undefined;
+      const discardBrandSnapshot = context.uid === UIDS.product && context.action === 'discardDraft'
+        ? await strapi.documents(UIDS.product).findOne({ documentId: context.params.documentId, status: 'published' })
         : undefined;
       const deleteMembership = context.uid === UIDS.collection && context.action === 'delete'
         ? await Promise.all(['draft', 'published'].map(async (status) => (await allRows(strapi, UIDS.product, status as 'draft' | 'published'))
@@ -778,7 +876,10 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
       const discardMembership = context.uid === UIDS.product && context.action === 'discardDraft'
         ? validateMembershipSnapshot((await strapi.documents(UIDS.product).findOne({ documentId: context.params.documentId, status: 'published' }))?.collectionMembershipIds)
         : undefined;
-      if (context.uid === UIDS.product && context.action === 'update') delete context.params.data?.collectionMembershipIds;
+      if (context.uid === UIDS.product && context.action === 'update') {
+        delete context.params.data?.collectionMembershipIds;
+        delete context.params.data?.brandDocumentId;
+      }
 
       const before = await readGraph(strapi);
       const result = await next();
@@ -787,17 +888,28 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
         const membershipId = resultId ?? context.params.documentId;
         if (typeof membershipId !== 'string') throw await createHostValidationError(strapi.dirs.app.root, [issue('collections', 'Native Product write did not return a logical identity.', 'RELATIONSHIP_CONFLICT')]);
         await stampDraftMembership(strapi, membershipId);
+        await stampDraftBrand(strapi, membershipId);
       }
+      if (brandLifecycle) await applyBrandLifecycle(strapi, brandLifecycle);
       if (deleteMembership && context.uid === UIDS.collection) {
         await removeDeletedCollectionMembership(strapi, deleteMembership, context.params.documentId);
       }
       if (discardMembership && context.uid === UIDS.product) {
         await restoreDraftMembership(strapi, context.params.documentId, discardMembership);
       }
+      if (discardBrandSnapshot && context.uid === UIDS.product) {
+        await restoreDraftBrand(strapi, context.params.documentId, discardBrandSnapshot.brandDocumentId);
+      }
       if (publishMembership && context.uid === UIDS.product) {
         const published = await strapi.documents(UIDS.product).findOne({ documentId: ids[0], status: 'published' });
         if (JSON.stringify(validateMembershipSnapshot(published?.collectionMembershipIds)) !== JSON.stringify(publishMembership)) {
           throw await createHostValidationError(strapi.dirs.app.root, [issue('collections', 'Product publication did not preserve the saved collection selection.', 'RELATIONSHIP_CONFLICT')]);
+        }
+      }
+      if (publishBrandSnapshot !== undefined && context.uid === UIDS.product) {
+        const published = await strapi.documents(UIDS.product).findOne({ documentId: ids[0], status: 'published' });
+        if ((published?.brandDocumentId ?? null) !== publishBrandSnapshot) {
+          throw await createHostValidationError(strapi.dirs.app.root, [issue('brand', 'Product publication did not preserve the saved Brand association.', 'RELATIONSHIP_CONFLICT')]);
         }
       }
       if (context.action === 'clone' && resultId) await validateRecord(strapi, context.uid, resultId, {}, 'draft');
@@ -819,7 +931,8 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
           }
         }
       }
-      await validateGraphAfter(strapi, before, after, context.uid, context.action, postIds);
+      await validateGraphAfter(strapi, before, after, context.uid, context.action, postIds,
+        Boolean(brandLifecycle && ['delete', 'detach-mode'].includes(brandLifecycle.action) || brandLifecycle?.action === 'unpublish' && brandLifecycle.behavior === 'detach-products'));
       if ((context.action === 'publish') && context.uid === UIDS.variant) {
         for (const documentId of postIds) {
           const variant = await strapi.documents(UIDS.variant).findOne({ documentId, status: 'published', populate: { product: { populate: { category: true } } } });

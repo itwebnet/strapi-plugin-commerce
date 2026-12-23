@@ -65,6 +65,7 @@ test('new category reads return nested/detail/direct products and apply ancestor
   const variant1 = { ...apparelVariant, documentId: 'v1', id: 61, product: p1, attributes: {}, publishedAt: 'now' };
   const variant2 = { ...apparelVariant, documentId: 'v2', id: 62, product: p2, attributes: {}, publishedAt: 'now' };
   const rows: Record<string, any[]> = {
+    [UIDS.brand]: [],
     [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
     [UIDS.category]: [parent, child, sibling],
     [UIDS.product]: [p1, p2],
@@ -141,6 +142,7 @@ test('public reads use root published queries and actual physical parent links, 
   const variant = { ...apparelVariant, id: 31, publishedAt, product,
     media: [{ id: 2, provider: 'local', url: '/uploads/variant.webp', mime: 'image/webp' }] };
   const rows: Record<string, any[]> = {
+    [UIDS.brand]: [],
     [UIDS.definition]: definitions.map((d) => ({ ...d, category: { documentId: d.categoryId } })),
     [UIDS.category]: [category, draftCategory],
     [UIDS.product]: [product, draftParentProduct, draftProduct],
@@ -156,7 +158,7 @@ test('public reads use root published queries and actual physical parent links, 
     db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
     documents: (uid: string) => ({ findMany: async (params: any) => {
       queries.push(uid);
-      if (uid !== UIDS.definition) assert.equal(params.status, 'published');
+      if (uid !== UIDS.definition && !(uid === UIDS.brand && params.status === 'draft')) assert.equal(params.status, 'published');
       assert.equal(params.pageSize, undefined);
       assert.equal(params.limit, undefined);
       return rows[uid];
@@ -167,7 +169,7 @@ test('public reads use root published queries and actual physical parent links, 
     contentAPI: { sanitize: { output: async (row: any, model: string) => { sanitized.push(model); return row; } } },
   };
   const result = await readPublicCatalog(strapi, 'products', {});
-  assert.deepEqual(queries, [UIDS.definition, UIDS.category, UIDS.product, UIDS.variant]);
+  assert.deepEqual(queries, [UIDS.brand, UIDS.brand, UIDS.definition, UIDS.category, UIDS.product, UIDS.variant]);
   assert.deepEqual(sanitized, [UIDS.category, UIDS.product, UIDS.variant]);
   assert.equal(result.data.length, 1);
   assert.deepEqual(result.data[0].variants.map((v: any) => v.documentId), [variant.documentId]);
