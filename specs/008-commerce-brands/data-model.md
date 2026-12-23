@@ -41,7 +41,7 @@ another logical Brand remains occupied. Proposed normalization trims surrounding
 whitespace and uses one pinned case-insensitive Unicode normalization in all
 validation paths. Do not rely on physical-row database uniqueness or collation.
 
-The current draft `unpublishBehavior` controls an unpublish action, including a
+The latest saved draft `unpublishBehavior` controls an unpublish action, including a
 draft-only change on a currently published Brand. While Brand is unpublished,
 editing the draft behavior applies immediately to public Product visibility.
 
@@ -50,7 +50,7 @@ editing the draft behavior applies immediately to public Product visibility.
 | Field | Native representation | Rule |
 | --- | --- | --- |
 | `brand` | optional unidirectional many-to-one Brand relation | At most one logical Brand; can be cleared; assignment to unpublished Brand allowed for Keep/Hide and rejected for Detach |
-| `brandDocumentId` | private nullable string/JSON logical ID snapshot | Server-maintained; input discarded; draft value follows complete native draft relation; published value is public association authority |
+| `brandDocumentId` | private nullable string logical ID snapshot | Server-maintained; input discarded; draft value follows complete native draft relation; published value is public association authority |
 
 Keep the existing Product category, variants, attributes, media, publication and
 commercial fields unchanged. Brand association does not impose a new publication
@@ -66,13 +66,13 @@ unpublished Hide Brand.
 | Product draft save/clone | Native relation is saved; server derives and stamps draft logical Brand ID. Published Product snapshot is unchanged. |
 | Product publish | Draft ID snapshot is validated and copied to published Product. Native relation may not have a physical published target; logical association remains in snapshot. Product is otherwise governed by existing publication checks. |
 | Brand publish | No Product write. Public Brand is eligible for Brand endpoints and Product brand projection. Retained logical associations resolve to its published row. |
-| Brand unpublish / Keep | Keep draft and published Product logical IDs and native links. Products remain eligible by existing rules; Brand is omitted from all public output. |
+| Brand unpublish / Keep | Keep draft and published Product logical IDs and draft native links; a physical published link may disappear. Products remain eligible by existing rules; Brand is omitted from all public output. |
 | Brand unpublish / Hide | Keep links and Product own status. Suppress matching eligible Products from every public Product route while Brand remains unpublished and draft mode is Hide. |
 | Brand unpublish / Detach | Atomically remove Brand logical ID and native relation from every affected Product draft and published physical row; preserve all other Product data/status. Republish never recreates it. |
 | Change mode while unpublished | Use the current draft mode for public filtering immediately. Previously detached associations stay absent. |
 | Change unpublished mode to Detach | Immediately atomically remove remaining association from Product draft and published physical rows; preserve Products, other fields and statuses. Failure retains previous mode and all associations. |
 | Change draft mode while published, then unpublish | Current draft mode controls that unpublish action (Owner clarification). |
-| Brand physical delete | Regardless of mode, atomically clear the Brand association from draft and published Product rows, preserve all Product data/status, then delete Brand. |
+| Brand physical delete | Regardless of mode, atomically clear the Brand association from draft and published Product rows, preserve all Product data/status; native Brand delete precedes cleanup within the same transaction. |
 | Failure during Detach | Roll back Brand unpublish and every relation/snapshot write. All prior Brand/Product state remains. |
 
 ## Global uniqueness algorithm contract
