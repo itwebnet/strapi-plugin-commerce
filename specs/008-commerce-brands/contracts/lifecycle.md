@@ -8,7 +8,7 @@
 - Product draft `brandDocumentId` is the complete server-derived logical draft association.
 - Product published `brandDocumentId` is the public logical association. Physical joins are not sufficient evidence when a Brand has no published row.
 - Brand `documentId` identifies both D&P rows. Public Brand content always comes from a published row.
-- Brand `unpublishBehavior` in the current draft controls unpublication and, while unpublished, the Hide/Keep decision.
+- Brand `unpublishBehavior` in the latest saved draft controls unpublication and, while unpublished, the Hide/Keep decision.
 - Caller-supplied private snapshots and physical row IDs are never accepted as association authority.
 
 ## Mutation protocol proposal
@@ -24,7 +24,7 @@ Every supported Product/Brand mutation enters the existing guarded Document Serv
 | Brand create/update | Validate supplied/current values, required-on-publish fields and uniqueness against all draft/published rows of other logical Brands. Do not write Products for ordinary Brand saves. |
 | Change mode on unpublished Brand | Apply Keep/Hide to public reads immediately. Changing to Detach immediately clears remaining Product relation/snapshot references from both statuses in the same full-operation savepoint; a failure rolls back the mode change and all cleanup. Switching away from Detach never reconstructs prior references. |
 | Brand publish | Validate complete name/slug and all-version name/slug uniqueness; native Publish; verify published Brand data. No implicit Product write. |
-| Brand unpublish / Keep or Hide | Capture draft mode before native action, use the captured current draft mode, then native unpublish. Do not write Product rows. Shared public reads evaluate published Product snapshots against the now-unpublished Brand and current draft mode. |
+| Brand unpublish / Keep or Hide | Capture draft mode before native action, use the captured current draft mode, then native unpublish. Do not explicitly write Product rows; native removal of a physical published join is permitted while logical IDs and draft links remain. Shared public reads evaluate published Product snapshots against the now-unpublished Brand and current draft mode. |
 | Brand unpublish / Detach | Capture all Product draft/published rows whose logical snapshot names this Brand; execute native Brand unpublish; sequentially clear only this Brand's native relation and private snapshot in captured physical Product rows; verify no reference remains, other Product fields/statuses unchanged, and Brand is unpublished. Any failure propagates through the full savepoint and rolls everything back. |
 | Brand delete | Capture every Product physical version with this logical relation/snapshot; run native Brand delete; clear only matching Product relations/snapshots in both statuses; verify no references and preserved Product contents/status. Same transaction/savepoint. |
 | Brand bulk lifecycle | Preserve native bulk authorization/atomicity; process each document through the guarded per-document operation. A failure rolls back the outer batch. |
@@ -37,8 +37,7 @@ transaction primitives, stop for architecture review rather than widening it.
 
 ## Public projection rules
 
-The public reader holds the existing shared catalog lock and uses published rows
-only. Reuse existing Product eligibility, sanitization and DTO projection.
+The public reader holds the existing shared catalog lock and uses published rows for public DTOs. Read internal saved draft Brand mode for unpublished logical Brand IDs under the same lock, without projecting draft fields. A non-null snapshot with missing Brand or invalid mode is an integrity failure and returns generic unavailable (503). Reuse existing Product eligibility, sanitization and DTO projection.
 
 | Brand state/mode | Product eligibility | Product `brand` field |
 | --- | --- | --- |
