@@ -20,7 +20,7 @@
 - Q: Which product versions are affected by Detach products? → A: Remove associations from both draft and published product versions while preserving products, their data, and their publication statuses.
 - Q: What happens if removing associations fails partway through unpublishing a brand? → A: Roll back the entire operation; the brand and all associations retain their original state.
 - Q: Which versions participate in global name and slug uniqueness? → A: Compare against every draft and published version of every other logical brand. A value remains occupied while it exists in any version of another brand; versions belonging to the same brand do not conflict. Comparison ignores case and leading/trailing whitespace.
-- Q: If a published brand has an unsaved draft change to its unpublish behavior, which value controls unpublishing? → A: Use the current draft value when the brand is unpublished.
+- Q: If a published brand has an saved draft-only change to its unpublish behavior, which value controls unpublishing? → A: Use the latest saved draft value at Unpublish; unsaved form edits are ignored.
 
 ## User Scenarios & Testing
 
@@ -113,7 +113,7 @@ A buyer or consuming application can discover published brands, view a specific 
 - **FR-002**: Administrators MUST be able to create and manage a brand's name, slug, logo, and description through the standard Strapi administration experience. Name and slug MUST be globally unique within Commerce across all draft and published versions of other logical brands, ignoring case and leading/trailing whitespace. A value remains occupied while present in any version of another brand. Versions belonging to the same logical brand MUST NOT conflict with each other. Name and slug MUST be present for publication; logo and description are optional.
 - **FR-003**: A product MUST be allowed to have no brand or one brand. One brand MUST be associable with products from different categories.
 - **FR-004**: Administrators MUST be able to publish and unpublish a brand.
-- **FR-005**: Each brand MUST have exactly one mutually exclusive behavior for brand unpublication: Keep products visible, Hide products, or Detach products. Keep products visible MUST be the default. Administrators MAY change the behavior while the brand is unpublished; the new behavior MUST apply immediately and MUST NOT restore associations removed earlier. Changing an unpublished brand to Detach products MUST immediately remove its remaining associations from draft and published product versions. If a published brand has a draft behavior change when it is unpublished, the current draft value MUST control that unpublish operation.
+- **FR-005**: Each brand MUST have exactly one mutually exclusive behavior for brand unpublication: Keep products visible, Hide products, or Detach products. Keep products visible MUST be the default. Administrators MAY change the behavior while the brand is unpublished; the new behavior MUST apply immediately and MUST NOT restore associations removed earlier. Changing an unpublished brand to Detach products MUST immediately remove its remaining associations from draft and published product versions. If a published brand has a draft behavior change when it is unpublished, the latest saved draft value MUST control that unpublish operation.
 - **FR-006**: Under Keep products visible, unpublishing a brand MUST preserve its product associations, keep otherwise-public associated products available, and prevent the unpublished brand from being displayed to buyers. Products MAY be associated with an unpublished brand in this mode.
 - **FR-007**: Under Hide products, unpublishing a brand MUST preserve associations, hide associated products, and leave the products' own publication status unchanged. Republishing the brand MUST allow those products to become available again when all other public-availability conditions are met. Products MAY be associated with an unpublished brand in this mode and MUST remain hidden while associated with it.
 - **FR-008**: Under Detach products, unpublishing a brand MUST remove associations from both draft and published product versions while preserving products, their data, and publication statuses. Products MUST NOT be associated with an unpublished brand in this mode. Republishing the brand MUST NOT restore removed associations.
@@ -142,7 +142,7 @@ A buyer or consuming application can discover published brands, view a specific 
 - **SC-006**: In all physical deletion cases, all brand associations are cleared while products, their data, and their own publication statuses remain unchanged.
 - **SC-007**: In every simulated association-removal failure during unpublication, the complete operation rolls back and the brand and every association retain their initial state.
 - **SC-008**: In all uniqueness cases, each candidate name and slug is checked against every draft and published version of other logical brands; same-brand versions do not conflict, and a value remains occupied until no version of another brand contains it.
-- **SC-009**: When a published brand has an unsaved draft behavior change, unpublication follows that draft value.
+- **SC-009**: When a published brand has an saved draft-only behavior change, unpublication follows that draft value.
 
 ## Assumptions
 
