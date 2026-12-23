@@ -1,0 +1,205 @@
+openapi: 3.0.3
+info:
+  title: Strapi Commerce Public Brands Extension
+  version: 1.0.0
+  description: >-
+    PLAN proposal for the additive anonymous read-only Brand API. Existing public
+    catalog pagination, errors, eligibility, sanitization and media rules remain
+    those in Feature 001. Hide mode filters eligible products before pagination
+    on every existing and new product-returning route. Product.brand is an
+    optional additive property: omitted for unbranded Products and when the
+    associated Brand is unpublished.
+servers:
+  - url: /api/commerce/catalog
+security: []
+paths:
+  /brands:
+    get:
+      operationId: listCatalogBrands
+      summary: List published brands
+      description: >-
+        Return only published, valid Brands ordered by ascending documentId.
+        Apply eligibility before the established limit/offset pagination.
+      parameters:
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of published brands, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Brand'
+                  meta:
+                    $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page'
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+  /brands/{documentId}:
+    get:
+      operationId: getCatalogBrand
+      summary: Retrieve a published brand
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+          description: Opaque Brand documentId, never a physical row ID or slug
+      responses:
+        '200':
+          description: Published Brand
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Brand'
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '404':
+          description: Unknown, unpublished, hidden or otherwise unavailable Brand
+          content:
+            application/json:
+              schema:
+                $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error'
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+  /brands/{documentId}/products:
+    get:
+      operationId: listCatalogBrandProducts
+      summary: List eligible Products associated with a published Brand
+      description: >-
+        Includes eligible Products across categories. Brand must be published.
+        Existing Product eligibility and Hide mode apply before pagination.
+        Results use the standard Product projection with the optional public brand
+        object populated. Keep mode for an unpublished Brand does not expose that
+        Brand. Products associated with unpublished Hide Brands are excluded from
+        this and all other Product-returning routes.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+          description: Opaque Brand documentId
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Eligible Product page, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductWithBrand'
+                  meta:
+                    $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page'
+        '400':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest'
+        '404':
+          description: Unknown or unpublished Brand
+          content:
+            application/json:
+              schema:
+                $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error'
+        '503':
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable'
+components:
+  schemas:
+    Brand:
+      type: object
+      additionalProperties: false
+      required: [documentId, name, slug]
+      properties:
+        documentId:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        slug:
+          type: string
+          minLength: 1
+        logo:
+          allOf:
+            - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/ImageMediaItem'
+          nullable: true
+          description: Omitted or null when no public logo is available.
+        description:
+          type: string
+          nullable: true
+          description: Optional published description.
+    ProductBrand:
+      type: object
+      additionalProperties: false
+      required: [documentId, name, slug]
+      description: >-
+        Optional additive property of the existing Product DTO. It is included
+        only when its associated Brand has a published row; never use draft Brand
+        values. The Product DTO omits this property when no published Brand is
+        available.
+      properties:
+        documentId:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        slug:
+          type: string
+          minLength: 1
+        logo:
+          allOf:
+            - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/ImageMediaItem'
+          nullable: true
+        description:
+          type: string
+          nullable: true
+    ProductWithBrand:
+      type: object
+      additionalProperties: false
+      required: [documentId, name, attributes, category, variants, media]
+      description: >-
+        Effective Product DTO for Feature 008. This is the Feature 001 Product
+        schema plus the optional public Brand property. The same additive field
+        applies to Product list/detail, category-product and nested collection
+        Product responses; update the canonical Feature 001 Product schema when
+        implementation is approved.
+      properties:
+        documentId:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        attributes:
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Attributes'
+        category:
+          $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Category'
+        variants:
+          type: array
+          minItems: 1
+          items:
+            $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Variant'
+        media:
+          type: array
+          items:
+            $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/ImageMediaItem'
+        brand:
+          $ref: '#/components/schemas/ProductBrand'

@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [x] No `[NEEDS CLARIFICATION]` markers remain; all seven Owner answers are recorded under Clarifications
-- [x] Requirements are testable and unambiguous — all seven previously open decisions are recorded in the Clarifications section
+- [x] No `[NEEDS CLARIFICATION]` markers remain; all seven original decisions and two later clarifications are recorded under Clarifications
+- [x] Requirements are testable and unambiguous — global uniqueness spans all draft/published versions of other logical Brands, and current draft mode controls unpublish
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios for approved requirements are defined
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- All seven Owner decisions are recorded in `spec.md` and incorporated into functional requirements, acceptance scenarios, edge cases, and measurable outcomes.
-- CLARIFY is complete. PLAN and TASKS have not been started. No implementation, runtime check, or Feature 007 T025 validation was performed or claimed.
+- All seven original Owner decisions and two later clarifications are recorded in `spec.md` and reflected in functional requirements, acceptance scenarios, edge cases, and measurable outcomes.
+- CLARIFY is complete. PLAN artifacts are in progress and await independent Architect review. TASKS and implementation have not started. No runtime check or Feature 007 T025 validation was performed or claimed.
