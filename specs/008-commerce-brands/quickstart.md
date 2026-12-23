@@ -19,7 +19,7 @@ runtime checks were executed during PLAN. TASKS/IMPLEMENT must be approved first
    before pagination everywhere, Brand data is never exposed while unpublished,
    Product own `publishedAt` is unchanged, and Detach clears both Product
    versions and never restores on republish.
-4. With a published Brand, change only its draft mode and unpublish. Confirm the
+4. With a published Brand, save only its draft mode (without publishing) and unpublish; verify unsaved form edits do not control the action. Confirm the
    current draft mode controls the operation. For an unpublished Brand, change
    mode and verify public visibility changes immediately; changing to Detach
    removes remaining associations from both Product versions, and prior detach
