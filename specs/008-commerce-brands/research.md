@@ -52,7 +52,7 @@ complete durable logical association across every required Brand/Product
 publication sequence.
 
 **Proposal**: Retain native `Product.brand` for draft editing and add private,
-server-maintained Product `brandDocumentId` JSON/string snapshot. Stamp the
+server-maintained Product `brandDocumentId` nullable string snapshot. Stamp the
 complete logical relation after Product save/clone, have native Product publish
 copy it, and treat its published value as the public logical association. Resolve
 the ID only against a published Brand for DTO display; do not use draft Brand
