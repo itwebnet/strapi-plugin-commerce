@@ -27,8 +27,8 @@ the same Brand do not conflict.
 Assignment to an unpublished Brand is allowed for Keep/Hide and rejected for
 Detach. The mode field has the three approved exclusive values and Keep is the
 default. While Brand is unpublished, changing mode applies immediately; if an
-unsaved draft mode change exists on a published Brand, the draft value controls
-its next Unpublish action.
+saved draft-only mode change exists on a published Brand, the latest saved draft value controls
+its next Unpublish action; unsaved form edits are ignored.
 
 ## Native Published-tab limitation to verify
 
