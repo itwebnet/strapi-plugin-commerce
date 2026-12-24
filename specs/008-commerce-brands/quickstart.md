@@ -157,3 +157,7 @@ rollback, Content Manager behavior, RBAC, native bulk paths, schema sync and
 retained-data upgrade. Obtain actual outputs; no proposed command here is proof
 of success. Feature 007 T025 and its deferred checks remain open. Codex did not
 execute T030–T031.
+
+## Owner reduced acceptance — 2026-12-24
+
+Owner approved reduced acceptance for integration into main and ABS DEV use only. Full VALIDATE is not complete; no release or PROD approval. Source SHA `f0873d864168f6a1a18f6eb99a49281e298e9441`: Owner unit and typecheck PASS; Docker VALIDATE startup healthy, Strapi 5.67.0, package SHA-256 `68eba81cc5f529813a98bdfb0c63a09fdde0336714a7484e8895b6c305e0437d`. Native Brand form, automatic slug, manual override, save/publish and republish confirmed by Owner. All remaining dynamic checks above (including cross-version collision, Product association, lifecycle, rollback, public API, RBAC and retained catalog upgrade) remain open; T030–T031 and Feature 007 T025 remain unchecked. Docker VALIDATE uses `commerce_validate`; the older host/PID acceptance guard requires reconciliation before executing those programs. Continue practical verification in ABS DEV, correcting defects in Commerce. Release gate #4 remains open.
