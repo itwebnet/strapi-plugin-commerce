@@ -6,6 +6,8 @@ remains pending Architect static approval of the exact implementation SHA.
 
 ## Direct acceptance path for Owner (after Architect review and Owner approval)
 
+Owner-approved UID amendment (2026-12-24): verify automatic slug from name, manual override, save/publish and republish of the same Brand, and rejection of a slug reserved by another Brand's published version. Previous unit proof is for the pre-amendment SHA; repeat affected checks.
+
 1. On an isolated recoverable Commerce host, create Brands A and B and Products
    in two categories. Associate Products with Brand A using the standard
    Content Manager selector. Confirm one Product can have no Brand and each
