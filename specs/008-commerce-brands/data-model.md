@@ -29,7 +29,7 @@ Native plugin collection type, Draft & Publish enabled, standard Content Manager
 | --- | --- | --- |
 | `documentId` | Native Strapi identity | Stable logical Brand ID; public identifier |
 | `name` | string | Draft may be incomplete; nonblank for publication; globally unique across every draft/published version of other Brands after trim and case-insensitive normalization |
-| `slug` | string | Draft may be incomplete; nonblank for publication; same cross-version uniqueness rule as name |
+| `slug` | UID (string storage), targetField `name` | Draft may be incomplete; nonblank for publication; same cross-version uniqueness rule as name |
 | `logo` | optional single image media | No file is allowed; public only when Brand is published and media is public under existing media policy |
 | `description` | optional text | No value is allowed; public only for a published Brand |
 | `unpublishBehavior` | enum | `keep-products-visible` default; `hide-products`; `detach-products`; exactly one value |
