@@ -110,6 +110,7 @@ A buyer or consuming application can discover published brands, view a specific 
 ### Functional Requirements
 
 - **FR-001**: Commerce MUST provide Brand as an independent Commerce entity, not scoped to a product category or a particular storefront.
+- **FR-002a**: Brand slug MUST be generated from name using native Strapi UID, remain manually editable, and follow the native UID publication format. Global uniqueness remains unchanged.
 - **FR-002**: Administrators MUST be able to create and manage a brand's name, slug, logo, and description through the standard Strapi administration experience. Name and slug MUST be globally unique within Commerce across all draft and published versions of other logical brands, ignoring case and leading/trailing whitespace. A value remains occupied while present in any version of another brand. Versions belonging to the same logical brand MUST NOT conflict with each other. Name and slug MUST be present for publication; logo and description are optional.
 - **FR-003**: A product MUST be allowed to have no brand or one brand. One brand MUST be associable with products from different categories.
 - **FR-004**: Administrators MUST be able to publish and unpublish a brand.
