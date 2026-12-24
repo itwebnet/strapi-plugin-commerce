@@ -7,7 +7,7 @@ export default {
   pluginOptions: { 'content-manager': { visible: true }, 'content-type-builder': { visible: false } },
   attributes: {
     name: { type: 'string' },
-    slug: { type: 'string' },
+    slug: { type: 'uid', targetField: 'name', maxLength: 255 },
     logo: { type: 'media', multiple: false, allowedTypes: ['images'] },
     description: { type: 'text' },
     unpublishBehavior: {
