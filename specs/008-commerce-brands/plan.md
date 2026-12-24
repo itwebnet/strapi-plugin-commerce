@@ -48,6 +48,10 @@ Add optional Product-side unidirectional many-to-one relation `brand` targeting 
 
 Brand mode used by an unpublish is the latest saved draft mode, including a saved draft-only change on a currently published Brand; unsaved form edits are ignored, as Owner clarified in CLARIFY. On Hide, public readers suppress eligible Product identities associated with that unpublished Brand without changing Product status or deleting the association. On Keep, return an otherwise-eligible Product without exposing the unpublished Brand object. On Detach, invoke native Brand unpublish and atomically clear native Product brand relation and snapshot in both draft and published physical Product rows before commit. Changing an already-unpublished Brand to Detach also immediately performs this cleanup; changing away from Detach never reconstructs prior links. Any failure rolls back the entire guarded operation. Physical Brand delete performs the same cleanup regardless of mode, preserving all other Product fields and statuses.
 
+### Native slug generation
+
+Owner approved native UID with `targetField: name`, manual editing and native publication format on 2026-12-24. Retain the guarded cross-version uniqueness check; native generation checks drafts only. UID retains string storage. Verify native generation, manual edit and repeated publication in VALIDATE.
+
 ### Global uniqueness
 
 Check name and slug independently under the existing exclusive catalog lock against **all draft and published rows** belonging to other logical Brand `documentId`s. Normalize by trimming surrounding whitespace and case-folding with a stable application normalization before comparison. Exclude both physical versions of the candidate's own logical Brand. A value remains occupied while any version of another Brand contains its normalized value. Do not rely on a simple per-row unique index: D&P intentionally stores two versions of one logical Brand and the approved rule spans both versions.
