@@ -9,6 +9,7 @@ function brandState() {
     [2, { id: 2, documentId: 'p-a', publishedAt: '2026-01-01', name: 'Published product', brandDocumentId: 'brand-a' }],
     [3, { id: 3, documentId: 'p-b', publishedAt: null, name: 'Other product', brandDocumentId: 'brand-b', brand: { documentId: 'brand-b' } }],
   ]);
+  let reads = 0;
   let failAt: number | undefined;
   let corruptAt: number | undefined;
   const strapi: any = {
@@ -28,7 +29,9 @@ function brandState() {
     },
     documents: (uid: string) => ({
       findMany: async ({ status, populate }: any) => {
-        assert.deepEqual(populate, { brand: true, category: true, variants: true, collections: true, media: true });
+        assert.deepEqual(populate, reads++ < 2
+          ? { brand: true, category: true, variants: true, collections: true, media: true }
+          : { brand: true });
         return uid === UIDS.product ? [...rows.values()].filter((row) => (row.publishedAt ? 'published' : 'draft') === status).map((row) => ({ ...row })) : [];
       },
       findOne: async ({ documentId, status }: any) => uid === UIDS.product
