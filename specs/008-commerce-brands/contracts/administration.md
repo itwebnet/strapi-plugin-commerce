@@ -18,6 +18,8 @@ must retain their native authorization while the server enforces commerce
 integrity. Product `brandDocumentId` is hidden, non-editable and stripped from
 caller input.
 
+Slug uses native Strapi UID generation from name and remains manually editable. Publication follows native UID format; the guarded global uniqueness rule remains authoritative.
+
 Name and slug can be incomplete in drafts, but both must be nonblank on
 publication. Logo/description can be absent. Save and Publish enforce global
 name and slug uniqueness across all draft/published versions of other logical
