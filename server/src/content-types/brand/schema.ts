@@ -14,6 +14,7 @@ export default {
       type: 'enumeration',
       enum: ['keep-products-visible', 'hide-products', 'detach-products'],
       default: 'keep-products-visible',
+      required: true,
     },
   },
 };

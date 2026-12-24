@@ -10,6 +10,7 @@ function brandState() {
     [3, { id: 3, documentId: 'p-b', publishedAt: null, name: 'Other product', brandDocumentId: 'brand-b', brand: { documentId: 'brand-b' } }],
   ]);
   let failAt: number | undefined;
+  let corruptAt: number | undefined;
   const strapi: any = {
     db: {
       transaction: async () => ({ get: () => ({}) }),
@@ -17,6 +18,7 @@ function brandState() {
         assert.deepEqual(data, { brand: { set: [] } });
         if (id === failAt) throw new Error('injected relation failure');
         rows.get(id)!.brand = undefined;
+        if (id === corruptAt) rows.get(id)!.collections = [{ documentId: 'unexpected' }];
       } },
       metadata: { get: () => ({ attributes: { brandDocumentId: { columnName: 'brand_document_id' } } }) },
       queryBuilder: () => ({ update: (data: any) => ({ where: ({ id }: any) => ({ execute: async () => {
@@ -25,13 +27,16 @@ function brandState() {
       } }) }) }),
     },
     documents: (uid: string) => ({
-      findMany: async ({ status }: any) => uid === UIDS.product ? [...rows.values()].filter((row) => (row.publishedAt ? 'published' : 'draft') === status).map((row) => ({ ...row })) : [],
+      findMany: async ({ status, populate }: any) => {
+        assert.deepEqual(populate, { brand: true, category: true, variants: true, collections: true, media: true });
+        return uid === UIDS.product ? [...rows.values()].filter((row) => (row.publishedAt ? 'published' : 'draft') === status).map((row) => ({ ...row })) : [];
+      },
       findOne: async ({ documentId, status }: any) => uid === UIDS.product
         ? [...rows.values()].find((row) => row.documentId === documentId && (row.publishedAt ? 'published' : 'draft') === status)
         : undefined,
     }),
   };
-  return { strapi, rows, fail: (id: number) => { failAt = id; } };
+  return { strapi, rows, fail: (id: number) => { failAt = id; }, corrupt: (id: number) => { corruptAt = id; } };
 }
 
 test('Detach cleanup clears both Product versions and preserves every other stored field', async () => {
@@ -60,4 +65,12 @@ test('association cleanup propagates the first write failure so the guarded save
   const captured = await captureBrandLifecycle(state.strapi, 'brand-a', 'unpublish', 'detach-products');
   state.fail(2);
   await assert.rejects(applyBrandLifecycle(state.strapi, captured), /injected relation failure/);
+});
+
+test('Detach rejects an unrelated Product collection change during native cleanup', async () => {
+  const state = brandState();
+  state.rows.get(1)!.collections = [{ documentId: 'original' }];
+  const captured = await captureBrandLifecycle(state.strapi, 'brand-a', 'detach-mode');
+  state.corrupt(1);
+  await assert.rejects(applyBrandLifecycle(state.strapi, captured), /changed unrelated Product fields or metadata/);
 });

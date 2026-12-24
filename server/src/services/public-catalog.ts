@@ -140,11 +140,13 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
     }
     const mediaPolicy = await resolveMediaPolicy(strapi);
     const publishedBrands = new Map<string, PublicBrandSource>();
+    const publishedBrandIds = new Set<string>();
     const needsBrandRows = ['brands', 'brand', 'brandProducts', 'products', 'product', 'categoryProducts', 'collection'].includes(kind);
     if (needsBrandRows) {
       const rawPublishedBrands = await findAll(strapi, UIDS.brand, { status: 'published', populate: { logo: true } });
       for (const raw of rawPublishedBrands) {
         if (!raw.publishedAt || typeof raw.documentId !== 'string') continue;
+        publishedBrandIds.add(raw.documentId);
         const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.brand], { auth: null });
         const dto = publicBrand(raw, sanitized);
         if (dto) publishedBrands.set(dto.documentId, dto);
@@ -159,7 +161,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
     const rawDraftBrands = ['brandProducts', 'products', 'product', 'categoryProducts', 'collection'].includes(kind)
       ? await findAll(strapi, UIDS.brand, { status: 'draft' }) : [];
     const draftModes = new Map<string, unknown>(rawDraftBrands.filter((row: any) => typeof row.documentId === 'string')
-      .map((row: any) => [row.documentId, row.unpublishBehavior ?? 'keep-products-visible']));
+      .map((row: any) => [row.documentId, row.unpublishBehavior]));
     if (kind === 'brandProducts' && !publishedBrands.has(args.documentId ?? '')) return undefined;
     const definitions = definitionsFor(await findAll(strapi, UIDS.definition, { populate: { category: true } }));
     const rawCategories = await findAll(strapi, UIDS.category, { status: 'published', populate: { media: true } });
@@ -217,6 +219,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
         if (typeof logicalBrandId !== 'string' || !logicalBrandId || (nativeBrandId && nativeBrandId !== logicalBrandId)) throw new Error('Invalid Product Brand identity.');
         publicBrand = publishedBrands.get(logicalBrandId);
         if (!publicBrand) {
+          if (publishedBrandIds.has(logicalBrandId)) throw new Error('Published Brand projection is unavailable.');
           const mode = draftModes.get(logicalBrandId);
           if (mode === 'hide-products') continue;
           if (mode === 'detach-products') throw new Error('Unpublished Detach Brand retains a Product reference.');
@@ -225,7 +228,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
       } else if (nativeBrandId) throw new Error('Product Brand snapshot is missing.');
       const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.product], { auth: null });
       if (sanitized.documentId !== raw.documentId) continue;
-      products.set(raw.id, { ...sanitized, category, variants: [], ...(publicBrand ? { brand: publicBrand } : {}), brandDocumentId: logicalBrandId });
+      products.set(raw.id, { ...sanitized, category, variants: [], brand: publicBrand, brandDocumentId: logicalBrandId });
       if (kind === 'collection') {
         membershipByProduct.set(raw.documentId, validateMembershipSnapshot(raw.collectionMembershipIds));
       }

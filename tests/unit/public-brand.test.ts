@@ -53,4 +53,22 @@ test('public Brand list/detail and Brand products expose published rows and shar
   assert.deepEqual(categoryProducts.data.map((row: any) => row.documentId), [product.documentId]);
   const collection = await readPublicCatalog(strapi, 'collection', { documentId: 'featured', limit: 25, offset: 0 });
   assert.deepEqual(collection.data.products.map((row: any) => row.documentId), [product.documentId]);
+
+  // A populated native draft relation must not survive the public projection,
+  // even if the native sanitizer returns it.
+  hiddenBrand.unpublishBehavior = 'keep-products-visible';
+  Object.assign(hiddenProduct, { brand: hiddenBrand });
+  const kept = await readPublicCatalog(strapi, 'product', { documentId: hiddenProduct.documentId });
+  assert.equal(kept.documentId, hiddenProduct.documentId);
+  assert.equal(Object.hasOwn(kept, 'brand'), false);
+  assert.equal((await readPublicCatalog(strapi, 'products', {})).data.length, 2);
+  assert.equal((await readPublicCatalog(strapi, 'categoryProducts', { documentId: category.documentId })).data.length, 2);
+  assert.equal((await readPublicCatalog(strapi, 'collection', { documentId: 'featured' })).data.products.length, 2);
+  assert.equal((await readPublicCatalog(strapi, 'brandProducts', { documentId: brand.documentId })).data.length, 1);
+  assert.equal(await readPublicCatalog(strapi, 'brandProducts', { documentId: hiddenBrand.documentId }), undefined);
+
+  hiddenBrand.unpublishBehavior = 'invalid';
+  await assert.rejects(readPublicCatalog(strapi, 'product', { documentId: hiddenProduct.documentId }), /unavailable Brand/);
+  Object.assign(hiddenBrand, { unpublishBehavior: null });
+  await assert.rejects(readPublicCatalog(strapi, 'products', {}), /unavailable Brand/);
 });

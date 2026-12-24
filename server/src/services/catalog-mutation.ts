@@ -297,7 +297,8 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
 
   if (uid === UIDS.brand) {
     errors.push(...validateBrandFields(candidate, publish));
-    if (!isBrandMode(candidate.unpublishBehavior ?? 'keep-products-visible')) {
+    const mode = !current && !Object.hasOwn(data, 'unpublishBehavior') ? 'keep-products-visible' : candidate.unpublishBehavior;
+    if (!isBrandMode(mode)) {
       errors.push(issue('unpublishBehavior', 'Brand unpublish behavior is invalid.', 'RELATIONSHIP_CONFLICT'));
     }
     const versions = [await allRows(strapi, UIDS.brand, 'draft'), await allRows(strapi, UIDS.brand, 'published')].flat();
@@ -413,7 +414,7 @@ async function validateRecord(strapi: StrapiLike, uid: string, documentId: strin
       if (!brandDraft?.documentId) errors.push(issue('brand', 'A retained logical Brand is required.', 'RELATIONSHIP_CONFLICT'));
       else {
         errors.push(...validateBrandAssignment({ documentId: brand.target, publishedAt: brandPublished?.publishedAt ?? null,
-          unpublishBehavior: brandDraft.unpublishBehavior ?? 'keep-products-visible' }));
+          unpublishBehavior: brandDraft.unpublishBehavior }));
       }
     }
     if (publish) {
@@ -560,7 +561,9 @@ async function validateDiscard(strapi: StrapiLike, uid: string, documentId: stri
 async function validatePostcondition(strapi: StrapiLike, uid: string, action: string, documentId: string): Promise<void> {
   if (action === 'delete') {
     const remaining = await strapi.documents(uid).findOne({ documentId });
-    if (remaining) throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('documentId', 'Delete postcondition failed; document still exists.', 'RELATIONSHIP_CONFLICT'),
+    const remainingPublished = uid === UIDS.product
+      ? await strapi.documents(uid).findOne({ documentId, status: 'published' }) : undefined;
+    if (remaining || remainingPublished) throw await createHostValidationError(strapi.dirs.app.root, [{ ...issue('documentId', 'Delete postcondition failed; document still exists.', 'RELATIONSHIP_CONFLICT'),
       references: [{ uid, documentId, field: 'documentId' }] }]);
     return;
   }
@@ -650,21 +653,33 @@ async function validateGraphAfter(strapi: StrapiLike, before: CatalogGraph, afte
   const previous = anchorMap(before);
   const current = anchorMap(after);
   const allowed = new Set(ids.map((id) => `${uid}:${id}`));
+  const targetProductBrandStatus = (key: string): 'draft' | 'published' | undefined => {
+    if (uid !== UIDS.product) return undefined;
+    for (const id of ids) {
+      if (key === `${UIDS.product}:${id}:brand:draft`) return 'draft';
+      if (key === `${UIDS.product}:${id}:brand:published`) return 'published';
+    }
+    return undefined;
+  };
+  const allowsProductBrandWrite = (key: string): boolean => {
+    const status = targetProductBrandStatus(key);
+    return status === 'draft' ? ['create', 'update', 'clone', 'discardDraft'].includes(action)
+      : status === 'published' && action === 'publish';
+  };
   for (const [key, parent] of previous) {
     if (action.startsWith('delete') && allowed.has(key)) continue;
-    const brandReferenceKey = key.startsWith(`${UIDS.product}:`) && /:brand:(?:draft|published)$/.test(key);
-    const targetProductId = brandReferenceKey ? key.slice(`${UIDS.product}:`.length).replace(/:brand:(?:draft|published)$/, '') : undefined;
-    const allowedProductWrite = Boolean(uid === UIDS.product && targetProductId && allowed.has(`${UIDS.product}:${targetProductId}`) && ['create', 'update', 'clone', 'publish', 'discardDraft', 'delete'].includes(action));
-    const allowedBrandDetach = Boolean(allowBrandDetach && uid === UIDS.brand && parent === ids[0] && !current.get(key));
+    const status = targetProductBrandStatus(key);
+    if (!current.has(key) && status && (action === 'delete' || (action === 'unpublish' && status === 'published'))) continue;
+    const allowedProductWrite = allowsProductBrandWrite(key);
+    const allowedBrandDetach = Boolean(allowBrandDetach && uid === UIDS.brand && key.startsWith(`${UIDS.product}:`) &&
+      /:brand:(?:draft|published)$/.test(key) && parent === ids[0] && !current.get(key));
     if (!current.has(key) || (current.get(key) !== parent && !(action === 'update' && allowed.has(key)) && !allowedProductWrite && !allowedBrandDetach)) {
       errors.push({ ...issue('attributes', 'Native operation changed or removed an unrelated retained logical association.', 'RELATIONSHIP_CONFLICT'),
         references: graphReference(after, key) ?? graphReference(before, key) });
     }
   }
   for (const key of current.keys()) {
-    const brandReferenceKey = key.startsWith(`${UIDS.product}:`) && /:brand:(?:draft|published)$/.test(key);
-    const targetProductId = brandReferenceKey ? key.slice(`${UIDS.product}:`.length).replace(/:brand:(?:draft|published)$/, '') : undefined;
-    const allowedProductWrite = Boolean(uid === UIDS.product && targetProductId && allowed.has(`${UIDS.product}:${targetProductId}`) && ['create', 'update', 'clone', 'publish', 'discardDraft', 'delete'].includes(action));
+    const allowedProductWrite = allowsProductBrandWrite(key);
     if (!previous.has(key) && !((action === 'create' || action === 'clone') && allowed.has(key)) && !allowedProductWrite) {
       errors.push({ ...issue('documentId', 'Native operation created an unexpected logical document.', 'RELATIONSHIP_CONFLICT'),
         references: graphReference(after, key) });
@@ -849,14 +864,14 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
         brandLifecycle = await captureBrandLifecycle(strapi, context.params.documentId, 'delete');
       } else if (context.uid === UIDS.brand && context.action === 'unpublish') {
         const draft = await savedBrandDraft(strapi, context.params.documentId);
-        const behavior = draft?.unpublishBehavior ?? 'keep-products-visible';
+        const behavior = draft?.unpublishBehavior;
         if (!isBrandMode(behavior)) throw await createHostValidationError(strapi.dirs.app.root, [issue('unpublishBehavior', 'Brand unpublish behavior is invalid.', 'RELATIONSHIP_CONFLICT')]);
         brandLifecycle = await captureBrandLifecycle(strapi, context.params.documentId, 'unpublish', behavior);
       } else if (context.uid === UIDS.brand && context.action === 'update') {
         const id = context.params.documentId;
         const draft = await savedBrandDraft(strapi, id);
         const published = await strapi.documents(UIDS.brand).findOne({ documentId: id, status: 'published' });
-        const mode = context.params.data?.unpublishBehavior ?? draft?.unpublishBehavior ?? 'keep-products-visible';
+        const mode = context.params.data?.unpublishBehavior ?? draft?.unpublishBehavior;
         if (!published && mode === 'detach-products') brandLifecycle = await captureBrandLifecycle(strapi, id, 'detach-mode', mode);
       }
 

@@ -63,6 +63,19 @@ Evidence recorded on the implementation tree based on approved TASKS SHA `1e1f1f
 
 No integration/contract/E2E/UI/runtime, Strapi, Docker or database checks were run. T030–T031 remain Owner-only and open. Unit mocks prove algorithm/order/write set, not actual Strapi behavior.
 
+## Architect static correction — 2026-12-24
+
+Reviewed the initial IMPLEMENT delivery `5d8354f484b38c70a1d173d29d6a8ec9359c16b3`.
+Corrected the Product graph postconditions for native unpublish/delete and
+restricted association changes to the expected target version; ensured public
+Product Brand projection cannot inherit a native draft relation; enforced a
+non-null Brand mode and rejected invalid persisted modes rather than treating
+them as Keep. Cleanup verification also reads non-Brand Product associations.
+Added isolated regression coverage for these corrections.
+The original Codex results above apply only to the initial delivery. The
+corrected tree requires a fresh unit/typecheck/acceptance-compile run; these
+checks and dynamic T030–T031 remain unexecuted for the correction.
+
 ## Guarded Owner commands (T030–T031; do not run before static approval)
 
 Use the Feature 007 VALIDATE procedure to install a package built from the full

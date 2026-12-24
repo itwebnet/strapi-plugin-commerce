@@ -11,6 +11,10 @@ export type CapturedBrandLifecycle = {
   rows: ProductRow[];
 };
 
+// Read the other Product associations too: the lifecycle postcondition must
+// preserve category, variants, collections and media, not just scalar fields.
+const productLifecyclePopulate = { brand: true, category: true, variants: true, collections: true, media: true };
+
 const modes = new Set<BrandMode>(['keep-products-visible', 'hide-products', 'detach-products']);
 
 export function isBrandMode(value: unknown): value is BrandMode {
@@ -25,7 +29,7 @@ export async function captureBrandLifecycle(strapi: any, documentId: string,
   action: CapturedBrandLifecycle['action'], behavior?: BrandMode): Promise<CapturedBrandLifecycle> {
   const rows: ProductRow[] = [];
   for (const status of ['draft', 'published'] as const) {
-    const versionRows: ProductRow[] = await strapi.documents(UIDS.product).findMany({ status, populate: { brand: true } });
+    const versionRows: ProductRow[] = await strapi.documents(UIDS.product).findMany({ status, populate: productLifecyclePopulate });
     for (const row of versionRows) {
       const relationId = productBrandDocumentId(row.brand);
       const snapshotId = row.brandDocumentId == null ? null : brandSnapshotForPublish(row.brandDocumentId);
@@ -55,7 +59,7 @@ async function clearProductBrand(strapi: any, row: ProductRow): Promise<void> {
   if (!metadata?.attributes?.brandDocumentId?.columnName) throw new Error('Product brand snapshot metadata is unavailable.');
   await strapi.db.queryBuilder(UIDS.product).update({ brandDocumentId: null }).where({ id: row.id }).execute();
   const status = row.publishedAt ? 'published' : 'draft';
-  const saved = await strapi.documents(UIDS.product).findOne({ documentId: row.documentId, status, populate: { brand: true } });
+  const saved = await strapi.documents(UIDS.product).findOne({ documentId: row.documentId, status, populate: productLifecyclePopulate });
   if (!saved || saved.id !== row.id || saved.brandDocumentId != null || productBrandDocumentId(saved.brand) != null) {
     throw new Error('Product Brand cleanup postcondition failed.');
   }

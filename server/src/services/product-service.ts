@@ -29,6 +29,9 @@ export function brandDraftAnchorForDiscard(draftDocumentId: unknown, publishedDo
 }
 
 export function validateBrandAssignment(brand: BrandAssignmentTarget | undefined) {
+  if (brand && !['keep-products-visible', 'hide-products', 'detach-products'].includes(brand.unpublishBehavior)) {
+    return [issue('brand', 'Brand unpublish behavior is invalid.', 'RELATIONSHIP_CONFLICT')];
+  }
   if (brand && !brand.publishedAt && brand.unpublishBehavior === 'detach-products') {
     return [issue('brand', 'Products cannot be associated with an unpublished Detach brand.', 'RELATIONSHIP_CONFLICT')];
   }
