@@ -14,7 +14,7 @@ import { canonicalMembershipIds, collectionIdsFromRelation, discardCallerMembers
 import { withCatalogTransaction } from './catalog-transaction';
 import { assertNativeCategoryPlacementAccess } from './category-tree-admin';
 import { applyBrandLifecycle, captureBrandLifecycle, isBrandMode, savedBrandDraft, type CapturedBrandLifecycle } from './brand-service';
-import { assertCatalogSlugAvailable, CatalogSlugReservationConflict, prepareCatalogSlugInput, reserveCatalogSlug, slugEntityType } from './catalog-slug-reservation';
+import { assertCatalogSlugAvailable, CatalogSlugReservationConflict, isValidCatalogSlug, prepareCatalogSlugInput, reserveCatalogSlug, slugEntityType } from './catalog-slug-reservation';
 
 type StrapiLike = {
   documents: ((uid: string) => any) & { use: (middleware: (context: any, next: () => Promise<any>) => Promise<any>) => void };
@@ -873,7 +873,10 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
           const entityType = slugEntityType(context.uid);
           if (entityType) {
             const draft = await strapi.documents(context.uid).findOne({ documentId, status: 'draft', fields: ['slug'] });
-            await guardSlugOperation(strapi, () => assertCatalogSlugAvailable(strapi, entityType, draft?.slug, documentId));
+            if (!isValidCatalogSlug(draft?.slug)) {
+              throw await createHostValidationError(strapi.dirs.app.root, [issue('slug', 'A valid catalog slug is required for publication.', 'INCOMPLETE_PUBLICATION')]);
+            }
+            await guardSlugOperation(strapi, () => assertCatalogSlugAvailable(strapi, entityType, draft.slug, documentId));
           }
         }
       }
