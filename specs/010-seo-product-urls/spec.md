@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: SPECIFY — clarification questions recorded; awaiting CLARIFY
+**Status**: CLARIFY — Owner decisions recorded; awaiting stage approval
 
 **Input**: Owner request to add human-readable Product slugs to Commerce so ABS can use product URLs without documentId.
 
@@ -50,7 +50,7 @@ An existing Commerce catalog gains Product slugs without changing Product identi
 
 **Acceptance Scenarios**:
 
-1. **Given** an existing catalog contains Products without slugs, **When** the approved catalog update is applied, **Then** the applicable Products gain slugs under the clarified migration rules.
+1. **Given** an existing catalog contains Products without slugs, **When** the approved catalog update is applied, **Then** the applicable Products gain slugs under the approved backfill rules.
 2. **Given** an existing Product has variants and commercial data, **When** the catalog is updated, **Then** the Product, its variants, SKU, prices, stock, relations, media, identifiers, and publication state are preserved.
 3. **Given** an existing Product has an established documentId and relationships, **When** its slug is created or changed, **Then** the same logical Product and relationships remain in place.
 
@@ -72,14 +72,14 @@ An existing Commerce catalog gains Product slugs without changing Product identi
 - **FR-001**: Commerce MUST provide each Product with a human-readable slug for public product addressing.
 - **FR-002**: Commerce MUST form a missing Product slug from the Product name during the existing Product save lifecycle when the name supports slug creation, using the native Strapi UID mechanism targeting `name`, as required by the Owner and established in Feature 009. Authorized administrators MUST be able to edit a Product slug.
 - **FR-003**: Changing a Product name MUST NOT silently change an already established slug unless the administrator explicitly changes the slug.
-- **FR-004**: Product slug values MUST be unique according to a Product-specific uniqueness policy. The policy's scope, equivalence rules, and treatment of draft and published versions are **[NEEDS CLARIFICATION: define Product slug uniqueness scope, normalization/case equivalence, and whether draft and published versions of different Products both reserve values]**.
+- **FR-004**: Product slug values MUST be unique across all Products, independently of category, using Feature 009 normalization and case equivalence. Draft and published versions of different logical Products participate in uniqueness; versions of the same logical Product are exempt..
 - **FR-005**: Public Commerce MUST allow an eligible published Product to be retrieved by slug and expose its current canonical slug to the consumer.
 - **FR-006**: Public slug retrieval MUST preserve existing Product publication and eligibility rules, including existing variant-dependent public visibility, and MUST NOT expose draft or otherwise ineligible Product data.
 - **FR-007**: Product slug behavior MUST follow the existing Product lifecycle: ordinary creation and edits produce or change drafts, explicit authorized publication controls public changes, and slug behavior MUST NOT bypass existing publication validation or authorization.
-- **FR-008**: Historical Product slugs MUST be resolvable to the current Product and current canonical slug according to the existing public eligibility rules. The timing of historical slug creation and behavior on draft edits, publication, unpublication, republishing, reuse, and permanent deletion are **[NEEDS CLARIFICATION: decide which Product slug history and reservation semantics apply across Product lifecycle transitions]**.
+- **FR-008**: Historical Product slugs MUST be resolvable to the current Product and current canonical slug according to the existing public eligibility rules. Feature 009 history semantics apply: successful publication permanently reserves the published slug for its logical Product; draft-only edits create no permanent history. Historical keys resolve directly to the current eligible published Product. Unpublication and permanent deletion return 404 without releasing reservations; republication restores eligible access. Historical values may be reused by their original owner only..
 - **FR-009**: Commerce MUST NOT issue HTTP 301 responses for Product slug changes. It MUST return enough information for a consuming frontend to redirect a historical URL directly to the current canonical Product URL, without requiring redirect chains or cycles.
 - **FR-010**: Adding or changing a Product slug MUST NOT replace documentId as the internal Product identity or change the logical Product targeted by existing relationships.
-- **FR-011**: Updating an existing catalog MUST preserve existing Products, identifiers, variants, SKU, prices, stock, relationships, media, and publication states. The population of Products to receive slugs and the handling of pre-existing collisions or incomplete records during update are **[NEEDS CLARIFICATION: define which existing Product versions receive slugs and the required collision/backfill outcomes]**.
+- **FR-011**: Updating an existing catalog MUST preserve existing Products, identifiers, variants, SKU, prices, stock, relationships, media, and publication states. Apply Feature 009 backfill rules to existing draft and published Product versions: preserve valid existing values, allocate missing values deterministically with numeric suffixes for collisions, leave incomplete drafts without usable names slugless, and initialize permanent reservations only for current published values. Preserve all non-slug data and publication states..
 - **FR-012**: Existing documentId-based Product APIs MUST remain available and compatible. Product slug support MUST be additive to those APIs.
 - **FR-013**: Product slug support MUST be Commerce functionality and MUST NOT depend on ABS. Category, Collection, and Brand contracts MUST remain unchanged; broader commercial functionality is out of scope.
 
@@ -87,7 +87,7 @@ An existing Commerce catalog gains Product slugs without changing Product identi
 
 - **Product**: The existing Commerce product with stable documentId, publication lifecycle, category association, variants, and commercial data. A slug provides an additional human-readable public reference.
 - **Product slug**: A human-readable address value associated with a logical Product and distinct from its stable documentId and variant SKU.
-- **Product slug history**: Prior Product slug values that may resolve to the current Product; its lifecycle and ownership rules are awaiting clarification.
+- **Product slug history**: Prior Product slug values that may resolve to the current Product; its lifecycle and ownership follow FR-004 and FR-008.
 
 ## Success Criteria *(mandatory)*
 
@@ -98,23 +98,25 @@ An existing Commerce catalog gains Product slugs without changing Product identi
 - **SC-003**: Every tested current-slug request for a publicly eligible Product returns that Product and its exact current canonical slug; tested draft-only or otherwise ineligible Products are not exposed.
 - **SC-004**: Existing documentId-based Product reads continue to return the same Product identity and established data after slug support is introduced.
 - **SC-005**: For every tested catalog update, Product and Variant identities, publication states, SKU, prices, stock, relations, media, and non-slug data remain unchanged.
-- **SC-006**: Every tested historical-slug lookup that is required by the clarified lifecycle policy resolves directly to the current canonical Product slug, allowing the consuming frontend to issue at most one permanent redirect.
-- **SC-007**: Every tested collision follows the clarified uniqueness and existing-catalog update policy without assigning one slug to conflicting Product owners.
+- **SC-006**: Every tested historical-slug lookup that is required by the approved lifecycle policy resolves directly to the current canonical Product slug, allowing the consuming frontend to issue at most one permanent redirect.
+- **SC-007**: Every tested collision follows the approved uniqueness and existing-catalog update policy without assigning one slug to conflicting Product owners.
 
 ## Assumptions
 
 - Feature 001's accepted Product administration, Draft & Publish lifecycle, public projection, and Product/Variant eligibility contracts remain authoritative.
-- Feature 009's human-readable slug concepts are relevant precedent, but its Category, Collection, and Brand history, reservation, uniqueness, migration, and error semantics are not approved for Product unless adopted through CLARIFY.
+- Owner adopted Feature 009 uniqueness, history/reservation and backfill policies for Product through CLARIFY; existing Product eligibility remains authoritative.
 - Product slug is an additional external reference; documentId remains the stable Commerce identity.
 - The consumer that owns the website URL performs any HTTP 301 using the current canonical slug returned by Commerce.
 - No changes to Category, Collection, or Brand contracts, ABS, or commercial behavior are part of this feature.
 
 ## Data Migration Impact
 
-Product slug support affects persistent catalog data because existing Products may need slug values. PLAN must define whether a migration/backfill is required, the source Product states and records it covers, collision and incomplete-record handling, compatibility during update, preservation evidence for existing Product and Variant data, and the Owner-run validation required. This SPECIFY stage does not select a migration mechanism or decide unresolved backfill policy.
+Product slug support affects persistent catalog data because existing Products may need slug values. PLAN must define the backfill mechanism implementing FR-011, compatibility during update, preservation evidence for existing Product and Variant data, and the Owner-run validation required. The approved backfill policy is defined in FR-011; PLAN selects the migration mechanism.
 
-## Questions for CLARIFY
+## Clarifications
 
-1. **Uniqueness**: What is the uniqueness namespace and comparison rule for Product slugs, and how should draft and published versions of different Products participate?
-2. **History and lifecycle**: Which Feature 009 history/reservation behaviors apply to Products on draft edits, publication, unpublication, republishing, historical-value reuse, and deletion?
-3. **Existing-catalog update**: Which existing Product versions must receive slugs, and how should same-name collisions, existing values, and Products without a usable name be handled while preserving all non-slug data?
+### Session 2026-12-25
+
+- Q: Product uniqueness? A: Feature 009 rules, Product-wide independent of category, case-insensitive, across draft/published versions of different owners.
+- Q: History and lifecycle? A: Adopt Feature 009 permanent published ownership, draft isolation, direct historical resolution, unpublish/delete 404 and republish restoration.
+- Q: Existing catalog? A: Adopt Feature 009 backfill rules, preserve valid values, numeric collision suffixes, slugless incomplete drafts and all non-slug data.
