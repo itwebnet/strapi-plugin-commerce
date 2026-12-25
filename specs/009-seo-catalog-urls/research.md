@@ -1,63 +1,95 @@
-# Feature 009 Research
+# Feature 009 Research and Plan Correction Decisions
 
-**Date**: 2026-12-25
-**Source baseline**: `a689cad880518be3a0dda1500ac6dc1689de72f2`
-**Strapi**: exact installed and lockfile version 5.67.0
-**Engineering Standards**: version 1.0.0, commit `8b8cbe276f3a5846e56a1f9fd0d04eff2bf0cff6`
+**Strapi source**: installed and lockfile version 5.67.0. All `node_modules/@strapi/...` references below are the exact local package source for that version.
+**Commerce source baseline**: `a689cad880518be3a0dda1500ac6dc1689de72f2`.
+**PLAN correction baseline**: `dfc320c1580acba8c36c7e7139493f201e244303`.
+**Engineering Standards**: version 1.0.0, commit `8b8cbe276f3a5846e56a1f9fd0d04eff2bf0cff6`.
 
-## Current Commerce state (observed)
+## Schema, backfill, and compatibility
 
-- `server/src/content-types/brand/schema.ts` already declares `slug` as native Strapi `uid`, `targetField: name`, maximum length 255. Category and Collection schemas currently have no slug field.
-- Category, Collection, and Brand use Draft & Publish. Category and Collection schemas are `server/src/content-types/category/schema.ts` and `collection/schema.ts`.
-- Existing Brand uniqueness validation is in `server/src/services/catalog-mutation.ts`. It compares normalized slugs across draft and published rows belonging to different logical documents and exempts versions sharing the same `documentId`. Preserve these rules and the user-approved Brand contract.
-- `server/src/services/catalog-transaction.ts` supplies a transaction-scoped PostgreSQL advisory lock, shared for reads and exclusive for guarded writes, with READ COMMITTED and savepoint handling. `catalog-mutation.ts` wraps the catalog mutation paths; `public-catalog.ts` uses a shared read lock.
-- Existing public routes and documentId behavior are in `server/src/routes/catalog.ts` and `server/src/controllers/catalog.ts`. Category and Collection DTO projection omit slug; Brand DTO already returns it in `server/src/services/public-catalog.ts`.
-- Existing OpenAPI artifacts are under Feature 001, 003 and 008. There is no Commerce-owned slug history store or slug lookup route.
-- The plugin entry point `server/src/index.ts` exports register/controllers/routes/contentTypes and currently has no bootstrap handler. `services/strapi-host/config/database.js` has database connection/pool configuration only. No project migration mechanism or migration files were found in plugin source. `package.json` packages `dist`, README, and LICENSE, so host-root migration files would not automatically travel with the plugin package.
-- No application code was changed and no tests, builds, database operations, migrations, Strapi runtime, or Docker commands were run for this plan.
+### Exact lifecycle ordering
 
-## Strapi 5.67.0 findings (exact installed package source)
+- `node_modules/@strapi/core/dist/Strapi.js`, `Strapi.bootstrap()`: calls `this.db.init({models})`; calls `await this.db.schema.sync()`; initializes routing; then calls `runPluginsLifecycles(BOOTSTRAP)`; server listen occurs later. Thus registered schema exists before plugin bootstrap, and a thrown bootstrap prevents startup completion.
+- `node_modules/@strapi/core/dist/domain/module/index.js`, `createModule().bootstrap()`: calls the plugin module's exported `bootstrap({strapi})`. Plugin `register()` runs before `Strapi.bootstrap()` and before database model construction.
+- `node_modules/@strapi/core/dist/registries/models.js`, `registry.add(model)`: collects internal `@strapi/database` Models before database models are built. Exact built-in pattern: `node_modules/@strapi/core/dist/providers/coreStore.js` adds `strapi::core-store`; `providers/webhooks.js` adds the webhook model. `Model` metadata in `node_modules/@strapi/database/dist/types/index.d.ts` accepts `tableName`, attributes and `indexes`. Use this mechanism for the reservation table; it is not a Content Type and does not create Content Manager/API routes.
+- `node_modules/@strapi/database/dist/schema/index.js`, `sync()/syncSchema()`: compares persisted/current schema, calculates diff, and calls the schema builder. `schema/builder.js`, `updateSchema()`: performs `createTables`/alter operations inside `db.connection.transaction`. Added slug columns/table/index therefore belong to Strapi schema sync; backfill can safely run after it.
 
-### Native UID
+### Locking and concurrent startup
 
-- Content Manager UID generation uses the UID `targetField` and Strapi slugification; its field is editable. It fills an absent UID and does not automatically replace an established UID when the target name changes. The relevant installed implementation is `node_modules/@strapi/content-manager/dist/server/services/uid.js` and admin input `node_modules/@strapi/content-manager/dist/admin/pages/EditView/components/FormInputs/UID.js`.
-- The availability helper checks Document Service with status `draft`, uses starts-with matching, and suggests numeric suffixes. It is an admin assistance path, not a database uniqueness guarantee across published rows or concurrent writers. The source itself notes publish collision risk. Existing Commerce guard plus DB-enforced reservation uniqueness remain necessary.
-- Programmatic writes do not necessarily pass through the Content Manager field-generation endpoint. The implementation must preserve native UID as the declared/admin mechanism and prove equivalent missing-value handling at all supported write boundaries.
+Commerce's `server/src/services/catalog-transaction.ts`, `withCatalogTransaction()`, obtains PostgreSQL transaction advisory lock `(1668246893, 1)` after a Strapi transaction begins and enforces READ COMMITTED. It protects only code that calls the Commerce helper. `Strapi.bootstrap()` reaches schema sync before the Commerce plugin lifecycle, and Strapi `schema/builder.js` has its own DDL transaction but no call to the Commerce advisory lock. Therefore the Commerce lock does **not** protect schema sync or concurrent schema diff calculation. The Strapi source establishes transactional DDL, not cross-process serialization of multiple app starts.
 
-### Draft & Publish and transaction boundaries
+Concrete supported upgrade condition: stop all old Commerce writers, start exactly one new-version instance as schema/backfill leader, and release replicas only after bootstrap succeeds. Simultaneous migration-start instances and mixed old/new writers are unsupported. The advisory lock serializes the backfill and later plugin writes but cannot repair an earlier competing schema-sync race. If the deployment cannot provide this one-leader sequence, that deployment is not supported by this plan; no custom pre-sync lock is claimed.
 
-- Document Service exposes stable `documentId` for a logical document and physical version rows for draft/published states. Publish can create/update published rows; unpublish removes the published physical version while keeping draft; delete removes the document's physical versions. Relations are resolved against status-specific rows. Consequently, slug history cannot be stored only on a Draft & Publish catalog object if it must survive unpublish and final delete.
-- Strapi's `Strapi.js` boot flow calls `db.schema.sync()` before plugin bootstrap; it initializes routing before invoking plugin bootstrap, but does not listen until load/bootstrap completes. A bootstrap handler is an available potential post-schema point for idempotent data backfill. Exact compatibility with this plugin's module lifecycle must be confirmed before implementation.
-- Strapi database custom migrations run before schema sync, execute in transactions, and are documented as experimental with no down migrations. Thus a custom pre-sync migration cannot casually write newly declared UID columns or a table whose schema has not yet been synchronized. Official docs: [Strapi database migrations](https://docs.strapi.io/cms/database-migrations), [Document Service API](https://docs.strapi.io/cms/api/document-service), [UID field](https://docs.strapi.io/cms/features/content-type-builder).
-- Strapi 5 database model metadata supports named indexes with columns and `type: unique` (`node_modules/@strapi/database/dist/schema/types.d.ts`, model metadata `indexes?: Index[]`). A composite unique reservation key is compatible with this native schema metadata; exact generated metadata for the chosen content type must be reviewed.
+### Physical D&P data update
 
-## Standards and existing proof
+- `node_modules/@strapi/core/dist/services/document-service/repository.js`, `create()`: creates a draft, then if `status === 'published'` invokes internal `publish()`. `update()` targets the draft version and optionally calls `publish()` only for published status (Commerce guard disallows that status). `publish()` reads drafts and old published rows, deletes old published physical rows, creates new published physical rows, and resynchronizes relations. `unpublish()` deletes published physical rows. `discardDraft()` deletes drafts and recreates them from published rows. `deleteDocument()` deletes the document's physical versions.
+- Consequence: using Document Service to backfill a published row would republish, change publishedAt/physical ID, and exercise relation-copy/remapping. Do not use it for migration. After Strapi schema sync, enumerate physical rows with `strapi.db.query(uid).findMany()` and update only the missing `slug` scalar by physical `id` using the active `trx(tableName).where({ [idColumn]: physicalId }).update({ [slugColumn]: slug })`, with table/column identifiers taken from Strapi metadata. This writes one column on one exact physical row, not a logical D&P publish operation, and does not touch `updatedAt`, relations, components, media, documentId, locale, or publishedAt.
+- For a blank/missing draft name, skip generation and leave slug null; this preserves an incomplete draft and invents no name-based URL. A later name-bearing write can get a UID. For a published row missing both usable name and slug, preserve the invalid existing row and publication state; current eligibility already excludes invalid Category names, and Collection public projection requires a nonblank name. No address or fake reservation is introduced.
+- Deterministic collision order and suffix algorithm are in [data-model.md](data-model.md). Existing values are loaded into the occupied set before allocation. The whole update is one transaction, so retry after failure sees either all old values/empty reservations or all committed values/reservations.
 
-- The approved database migration standard requires migration impact to distinguish schema, data and seed/reference changes; define source states, order, compatibility, preservation, failure/recovery and validation evidence. It does not automatically select a general migration tool for Strapi.
-- The standard allows a coordinated framework-owned schema lifecycle only when it has one schema owner and equivalent observable guarantees. Here, Strapi schema sync is the schema owner; proposed Commerce bootstrap is only an idempotent post-sync data backfill.
-- Feature 002 supplies a useful retained-upgrade proof shape: compare exact schema and business data, logical D&P state, and preserved relations before/after. Feature 005/008 are relevant prior catalog work; Feature 008's brand contract and implementation must be preserved. Feature 003 provides the relevant stable documentId/physical relation context. No unrelated feature history is included.
+### Version marker and Engineering Standards
 
-## Options evaluated
+The Strapi internal model registry and schema sync remain the single owner of the reservation table and catalog UID columns. For the one data backfill, use Strapi Core Store's existing per-database persistence: `node_modules/@strapi/core/dist/services/core-store.js`, `createCoreStore().set()`, with `{ type: 'plugin', name: 'commerce', key: 'catalog-slug-backfill-v1', value: true }`. It uses `strapi.db.query('strapi::core-store')`, which participates in the active transaction. Commit the marker only after backfill rows and reservations succeed in that same transaction. The marker is durable and inspectable per database; a later backfill has a new version key. This avoids an additional migration runner and makes a rollback retryable.
 
-| Concern | Option | Evidence and tradeoff | Plan disposition |
-|---|---|---|---|
-| Historical storage | Add history to each catalog entity | Simpler read model but rows/relations can disappear on unpublish/delete; cannot meet indefinite post-delete ownership without a separate durable store. | Reject as insufficient alone. |
-| Historical storage | Separate private reservation/ownership records | One record per `(entityType, slug)` directly stores owner `documentId`; survives entity deletion, naturally prevents cross-object reuse with unique index, supports direct resolution. Adds one table and transactional write. | Recommended minimum. |
-| History mapping | Slug-to-slug redirect chains | Each change requires rewriting/compacting paths and creates chain/cycle failure modes. | Reject; direct owner mapping is simpler. |
-| Backfill | Strapi custom database migration before sync | Native framework mechanism, but runs before new schema sync; plugin distribution also lacks an existing host migration mechanism. Could use raw DDL, increasing coupling and schema ownership risk. | Keep as alternative only if bootstrap cannot satisfy topology/standards. |
-| Backfill | Plugin bootstrap after schema sync | Can see the newly synchronized fields/table, finish before listen, and retry idempotently on startup. Must validate multi-instance startup and D&P physical-row writes; a failed migration blocks startup. | Recommended for review; not yet approved. |
-| Uniqueness | UID Content Manager check alone | Draft-scoped advisory check; cannot ensure races or published reservations. | Reject as incomplete. |
-| Uniqueness | Existing exclusive catalog lock + unique database key | Reuses current writer serialization and gives persistent enforcement even if a path bypasses the lock. Requires all mutations to participate and correct D&P owner exemptions. | Recommended. |
+The approved `database-migrations.md` 1.0.0 allows a Strapi-owned schema lifecycle as a coordinated exception when one schema owner and equivalent verifiable history/guarantees are preserved. The above combines Strapi schema history with one versioned data-completion marker and transactional idempotent state. Future implementation must retain source-state and before/after business-data evidence. Architect review should assess this exact exception. If the marker/state is judged insufficient migration history, stop before TASKS; don't add Flyway or a custom framework silently.
 
-## Recommended API resolution shape
+## UID generation, format, and Brand uniqueness
 
-Add separate category, collection, and brand slug lookup operations under existing `/catalog` scope. The proposed paths and DTO schemas are in [contracts/openapi.yaml](contracts/openapi.yaml). Lookup returns the established single-item `{data}` envelope with the current public DTO. For a historical request, the frontend compares the path slug with response `data.slug` and can issue one 301 to the canonical current address. This avoids an extra response marker. A lookup never returns a draft or an unavailable/deleted owner. Existing documentId routes stay unchanged. The route shapes are proposed contract choices for Architect review.
+- `node_modules/@strapi/content-manager/dist/server/services/uid.js`, `generateUIDField()`: reads `targetField`, calls `@sindresorhus/slugify` with UID options, then `findUniqueUID()`. `findUniqueUID()` checks draft documents only and appends `-1`, `-2`, etc. Source comments explicitly acknowledge draft-only checking can collide at publish.
+- `node_modules/@strapi/content-manager/dist/admin/pages/EditView/components/FormInputs/UID.js`, `UIDInput`: default generation query is skipped when `required` is false (`skip` condition includes `!required`); manual input remains validated by default `UID_REGEX = /^[A-Za-z0-9-_.~]*$/`. `node_modules/@strapi/core/dist/services/entity-validator/validators.js`, `uidValidator()`: for published values, enforces an attribute regex or the same default pattern; Draft values return before regex checking.
+- Category/Collection UID remains optional so drafts without names can be saved. Therefore call the native UID service from the existing Commerce Document Service middleware on a create/clone with a nonblank name and absent UID; this produces Strapi's targetField slugification. After that, Commerce must apply its stronger checks against published rows and history. This does not rely on the Content Manager availability endpoint as the uniqueness authority.
+- Brand contract `specs/008-commerce-brands/spec.md` FR-002 and `server/src/services/catalog-integrity.ts`, `normalizeBrandValue()`: values compare as NFKC, trim, lowercase, then NFKC; `findBrandConflict()` excludes same `documentId`. `catalog-mutation.ts::validateRecord()` checks Brand name and slug against all draft and published versions. Reservation `slugKey` uses the same normalizer, and the same logical-document exemption remains. Don't modify existing Brand UID data.
 
-## Material unresolved implementation checks
+## Exact write paths and transaction coverage
 
-1. Whether Strapi plugin lifecycle APIs and deployment topology permit this one-shot/idempotent post-sync backfill when multiple application instances start together.
-2. The exact low-level persistence path for filling both physical D&P versions without triggering publish/unpublish or relation changes.
-3. Whether existing slug normalization semantics can be preserved uniformly without silently changing old Brand values.
-4. Exact Content Manager and programmatic mutation guard coverage for update, publish, unpublish, delete, discard, clone and backfill.
-5. Whether the current catalog advisory lock and reservation unique constraint produce the required error behavior under concurrency.
-6. Whether route response includes enough data for frontend direct 301 while preserving existing DTO stability and permissions.
+### Commerce boundary
+
+`server/src/register.ts` calls `registerCatalogMutationBoundary()`. `server/src/services/catalog-mutation.ts::registerCatalogMutationBoundary()` registers one `strapi.documents.use` middleware for guarded Commerce UIDs and actions `create`, `update`, `delete`, `publish`, `unpublish`, `discardDraft`, `clone`. It enters the exclusive `withCatalogTransaction` before prevalidation, `next()`, and postconditions. This is the implementation location for slug candidate generation/checks and post-publish reservation inserts.
+
+Strapi 5.67.0 `node_modules/@strapi/core/dist/services/document-service/middlewares/middleware-manager.js`, `wrapObject()`, creates a context with the repository method as `context.action` and invokes registered middleware around the method. Each write repository method is wrapped with `wrapWriteInTransaction` (`document-service/common.js`), which uses a savepoint when nested. Commerce's outer savepoint covers the whole preflight/native write/ledger/postcondition callback; a failed ledger insert rejects the operation and restores both. Do not run sibling writes concurrently inside one transaction; Strapi source documents transaction/savepoint rollback interactions for `Promise.allSettled` in `common.js`.
+
+### Action-by-action coverage
+
+- `create`, including `status: 'published'`: a single middleware action surrounds repository create and its internal publish. Preflight generated/manual UID, then inspect returned published version and insert reservation before the outer lock/savepoint exits.
+- `update`: Content Manager document-manager forces status draft; existing Commerce guard explicitly rejects `update` with `status: 'published'`. Validate both draft/published values across other logical owners; no history insertion for draft edits.
+- `publish`: preflight the saved draft and old published slug under lock; call native publish; record new and retained previous keys afterward in the same transaction.
+- `unpublish`: native published row removal changes lookup visibility, never the ledger.
+- `discardDraft`: native draft replacement does not turn intermediate values into history; retain current/old published keys.
+- `clone`: native `repository.clone()` copies the source draft into a new documentId and overlays `params.data`. Middleware sees the original source documentId and clone params before next, so preflight must treat it as a new owner and reject an inherited conflicting slug unless a unique new value is supplied. Post-validate the returned new documentId.
+- `delete`: keeps reservation rows. Existing Category/Product/Brand/Collection lifecycle cleanup remains as-is.
+- Bulk: `node_modules/@strapi/content-manager/dist/server/services/document-manager.js::publishMany()` and `unpublishMany()` iterate sequential Document Service calls inside a DB transaction. `controllers/collection-types.js::bulkDelete()` delegates to document manager deleteMany, which also iterates Document Service delete calls. Each document action passes Commerce middleware. There are no bulk create/update methods in the Document Service repository API.
+- Current Commerce direct internal Category placement writes call `strapi.documents(UIDS.category).update()` from `category-tree-admin.ts`, so they pass through the same middleware. Search found no direct `strapi.db.query(...).create/update/delete` writes for Category, Collection, or Brand in `server/src`.
+
+The permanent unique index covers reservation inserts under all processes. Draft/published non-reservation uniqueness is enforced by complete version scan plus the existing global exclusive lock across supported Document Service writes. Direct low-level DB writes by arbitrary application code are not supported public/admin write APIs and cannot be guaranteed by a Document Service middleware; do not claim otherwise.
+
+## Public DTO and API evidence
+
+### Current projections (Commerce source)
+
+- `server/src/services/public-catalog.ts::projectCategory()` returns `{ documentId, name, attributes, media }`. It is used in category list, category detail root/children, category tree, and Product category. Add `slug` to this one projector to update all those places consistently.
+- `projectCategoryTree()` returns `{ category: projectCategory(...), children }`; category detail in `readPublicCatalog()` returns `{ category: projectCategory(selected), children }`.
+- Collection list projection in `readPublicCatalog()` returns `{ documentId, name }`. Collection detail returns `{ data: { ...collection, products }, meta }`, where each product uses `projectProduct()`. Both list and detail must get `slug`; detail must retain products/meta.
+- `projectBrandDto()` returns `{ documentId, name, slug, logo, description? }`; Brand response is unchanged.
+- `projectProduct()` embeds `category: projectCategory(...)` and optional projected published Brand. Therefore adding slug to `projectCategory` adds it to all nested Product categories without a second projection.
+- `catalog-transaction.ts::withReadLock()` wraps one shared PostgreSQL advisory lock. `readPublicCatalog()` already runs its complete map building/projection inside one call to `withReadLock`; put reservation lookup and documentId resolution inside that callback and reuse maps/projectors. Do not nest a second `readPublicCatalog` call/lock.
+
+### Prior contracts and exact additive output
+
+- Feature 001 `contracts/openapi.yaml`: Category `{documentId,name,attributes,media}`; Product embeds Category and includes `documentId,name,attributes,category,variants,media` plus optional Brand added by Feature 008.
+- Feature 003 `contracts/openapi.yaml`: Collection list `{documentId,name}`; detail response `{data:{documentId,name,products},meta}` with existing product eligibility, membership, pagination and generic 404. Feature 009 adds only `slug` to Collection and preserves all detail fields.
+- Feature 008 `contracts/openapi.yaml`: Brand `{documentId,name,slug,logo?,description?}`; Product's optional Brand projection remains unchanged.
+- Exact Feature 009 additive response shapes and 400/404/503 errors are in [contracts/openapi.yaml](contracts/openapi.yaml).
+
+### Route order, key validation, and response semantics
+
+Existing routes are in `server/src/routes/catalog.ts`. Register each `/catalog/{type}/by-slug/:slug` before the existing variable `/:documentId` detail route. Segment counts and static `by-slug` also prevent matching the existing `/:documentId/products` path; static-first order makes precedence explicit.
+
+`server/src/controllers/catalog.ts::publicError()` returns `{data:null,error:{status,name,message,details:{}}}` with generic 404 and 503. Reuse it. Malformed path values outside the native UID regex or over 255 chars return 400. Valid but unknown, draft-only, unpublished, deleted or ineligible values return one generic 404. DB/lock/projection failures return existing generic 503. Existing category detail and Brand detail reject query params with 400; Collection detail accepts only standard `limit`/`offset` and returns 400 for unsupported values. New routes use those same rules.
+
+Slug request key uses Brand's case/whitespace normalization. The path pattern itself rejects whitespace; case variants resolve to same owner and the response's exact current `data.slug` is the canonical target. Resolve history key and current published DTO within the same shared read transaction, preventing a lookup from observing an old ownership mapping and a separate newer/older public state.
+
+## Validation and support boundaries
+
+The plan's Owner-run scenarios are in [quickstart.md](quickstart.md). They distinguish Codex isolated unit/source verification from Owner-run schema sync, retained-data upgrade, concurrency, and runtime acceptance. A representative data proof must compare logical and physical D&P states, relations, attributes/media, content, status, Brand slugs, and settings; a successful schema sync or count alone is insufficient.
+
+Known support limitation is stated, not inferred away: schema sync has no Commerce advisory lock, so the first upgrade startup must be serialized externally. If Architect/Owner require simultaneous feature-version startup or rolling old/new writers, this plan is not compatible without a separate approved pre-schema coordination mechanism.

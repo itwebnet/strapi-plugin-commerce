@@ -3,118 +3,346 @@ info:
   title: Commerce Feature 009 Catalog Slug Resolution
   version: 1.0.0
   description: >-
-    Additive slug lookup contract. Existing documentId operations in Feature 001,
-    Feature 003 and Feature 008 remain unchanged. Commerce resolves historical
-    published slugs directly to the current publicly available object. Frontend
-    consumers may issue a single HTTP 301 when the returned DTO slug differs
-    from the slug in the request path.
+    Additive anonymous read-only slug lookup. A historical key returns the current
+    published DTO; frontend consumers compare the requested path segment to data.slug
+    and may issue one direct HTTP 301. Commerce does not return a redirect response.
+    Category DTO additions also apply to category list/detail/tree and every Product
+    DTO's nested category. Collection detail retains its existing products and meta.
 servers:
-  - url: /api/commerce
+  - url: /api/commerce/catalog
+security: []
 paths:
-  /catalog/categories/by-slug/{slug}:
+  /categories:
     get:
-      operationId: getCategoryBySlug
-      summary: Resolve a current or historical published category slug
+      operationId: listCatalogCategoriesWithSlug
+      summary: Existing Category list with additive slug field
+      description: Existing eligible Category list; items use the Category schema defined below.
+      parameters:
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of eligible published Categories
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryPageResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /categories/tree:
+    get:
+      operationId: getCatalogCategoryTreeWithSlug
+      summary: Existing Category tree with additive slug in each Category DTO
+      responses:
+        '200':
+          description: Existing recursive Category tree shape
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryTreeResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /categories/{documentId}:
+    get:
+      operationId: getCatalogCategoryWithSlug
+      summary: Existing Category detail with additive slug fields
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Existing Category detail DTO, including direct children
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryDetailResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /categories/by-slug/{slug}:
+    get:
+      operationId: getCatalogCategoryBySlug
+      summary: Resolve a current or historical published Category slug
+      description: >-
+        Returns the exact current Category Detail DTO: data.category and its direct
+        children. Category chain and attribute eligibility match the existing
+        documentId endpoint. A valid unknown, unpublished, deleted or ineligible owner
+        returns the generic 404 without disclosing draft existence.
       parameters:
         - $ref: '#/components/parameters/Slug'
       responses:
         '200':
-          description: Current public category, including its current slug.
+          description: Current eligible Category Detail DTO
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CategoryResponse'
+              schema: { $ref: '#/components/schemas/CategoryDetailResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /catalog/collections/by-slug/{slug}:
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /collections:
     get:
-      operationId: getCollectionBySlug
-      summary: Resolve a current or historical published collection slug
+      operationId: listCatalogCollectionsWithSlug
+      summary: Existing Collection list with additive slug field
+      parameters:
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of published Collections
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionPageResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /collections/{documentId}:
+    get:
+      operationId: getCatalogCollectionWithSlug
+      summary: Existing Collection detail with additive slug field
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Existing Collection detail with paginated eligible products and unchanged meta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionDetailResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /collections/by-slug/{slug}:
+    get:
+      operationId: getCatalogCollectionBySlug
+      summary: Resolve a current or historical published Collection slug
+      description: >-
+        Returns the exact existing Collection Detail response, including slug,
+        filtered eligible products, pagination metadata and current Brand projection.
+        Existing Feature 001 product eligibility and Feature 003 collection membership
+        rules apply before pagination. Unsupported query keys and malformed pages
+        return the existing generic 400.
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Current Collection Detail response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionDetailResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /brands:
+    get:
+      operationId: listCatalogBrandsUnchanged
+      summary: Existing Brand list; Brand DTO is unchanged
+      parameters:
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of published Brands
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandPageResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /brands/{documentId}:
+    get:
+      operationId: getCatalogBrandUnchanged
+      summary: Existing Brand detail, unchanged
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Existing public Brand DTO
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
+  /brands/by-slug/{slug}:
+    get:
+      operationId: getCatalogBrandBySlug
+      summary: Resolve a current or historical published Brand slug
+      description: >-
+        Returns the existing public Brand DTO unchanged. Unknown, unpublished,
+        deleted or otherwise unavailable owners share the generic 404. Query
+        parameters are not supported, as on the documentId Brand detail route.
       parameters:
         - $ref: '#/components/parameters/Slug'
       responses:
         '200':
-          description: Current public collection, including its current slug.
+          description: Current public Brand
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CollectionResponse'
+              schema: { $ref: '#/components/schemas/BrandResponse' }
+        '400': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /catalog/brands/by-slug/{slug}:
-    get:
-      operationId: getBrandBySlug
-      summary: Resolve a current or historical published brand slug
-      parameters:
-        - $ref: '#/components/parameters/Slug'
-      responses:
-        '200':
-          description: Current public brand, including its current slug.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BrandResponse'
-        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/responses/Unavailable' }
 components:
   parameters:
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      description: Stable logical documentId, never a physical row id or slug
+      schema: { type: string, minLength: 1 }
     Slug:
       name: slug
       in: path
       required: true
-      schema: { type: string, minLength: 1, maxLength: 255 }
+      description: >-
+        Strapi UID path value. It is case-insensitive under the Feature 008 Brand
+        uniqueness normalizer; response data.slug is the current exact canonical value.
+        Whitespace and characters outside the published UID format are invalid.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: '^[A-Za-z0-9._~-]{1,255}$'
   responses:
     NotFound:
-      description: No currently public object owns this current or historical slug.
+      description: >-
+        Generic not-found response for unknown, draft-only, unpublished, deleted,
+        unavailable or invisible catalog owners.
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error' }
+          example:
+            data: null
+            error:
+              status: 404
+              name: NotFoundError
+              message: Catalog item not found
+              details: {}
   schemas:
-    Error:
+    CategoryPageResponse:
       type: object
-      required: [error]
+      additionalProperties: false
+      required: [data, meta]
       properties:
-        error:
-          type: object
-          required: [status, name, message]
-          properties:
-            status: { type: integer, example: 404 }
-            name: { type: string, example: NotFoundError }
-            message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Category' }
+        meta: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page' }
+    CollectionPageResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CollectionSummary' }
+        meta: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page' }
+    BrandPageResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '../../008-commerce-brands/contracts/openapi.yaml#/components/schemas/Brand' }
+        meta: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page' }
     Category:
       type: object
-      required: [documentId, name, slug]
+      additionalProperties: false
+      description: >-
+        Feature 001 Category DTO plus required slug. This schema is shared by the
+        Category list, Category Detail category/children, Category Tree nodes, and
+        nested Product.category values.
+      required: [documentId, name, slug, attributes, media]
       properties:
-        documentId: { type: string }
-        name: { type: string }
-        slug: { type: string }
-        attributes: { type: object, additionalProperties: true }
-        media: { type: array, items: { type: object, additionalProperties: true } }
-    Collection:
+        documentId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        slug: { type: string, minLength: 1, maxLength: 255 }
+        attributes: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Attributes' }
+        media:
+          type: array
+          description: Ordered public images; unavailable or non-public files are omitted.
+          items: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/ImageMediaItem' }
+    CategoryDetailResponse:
       type: object
-      required: [documentId, name, slug]
-      properties:
-        documentId: { type: string }
-        name: { type: string }
-        slug: { type: string }
-    Brand:
-      type: object
-      required: [documentId, name, slug, logo]
-      properties:
-        documentId: { type: string }
-        name: { type: string }
-        slug: { type: string }
-        logo: { type: object, nullable: true, additionalProperties: true }
-        description: { type: string, nullable: true }
-    CategoryResponse:
-      type: object
+      additionalProperties: false
       required: [data]
       properties:
-        data: { $ref: '#/components/schemas/Category' }
-    CollectionResponse:
+        data:
+          type: object
+          additionalProperties: false
+          required: [category, children]
+          properties:
+            category: { $ref: '#/components/schemas/Category' }
+            children:
+              type: array
+              items: { $ref: '#/components/schemas/Category' }
+    CategoryTreeNode:
       type: object
+      additionalProperties: false
+      required: [category, children]
+      properties:
+        category: { $ref: '#/components/schemas/Category' }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryTreeNode' }
+    CategoryTreeResponse:
+      type: object
+      additionalProperties: false
       required: [data]
       properties:
-        data: { $ref: '#/components/schemas/Collection' }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryTreeNode' }
+    CollectionSummary:
+      type: object
+      additionalProperties: false
+      description: Feature 003 Collection list item plus required slug.
+      required: [documentId, name, slug]
+      properties:
+        documentId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        slug: { type: string, minLength: 1, maxLength: 255 }
+    CollectionDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [documentId, name, slug, products]
+          properties:
+            documentId: { type: string, minLength: 1 }
+            name: { type: string, minLength: 1 }
+            slug: { type: string, minLength: 1, maxLength: 255 }
+            products:
+              type: array
+              description: >-
+                Eligible Feature 001 Products with Feature 008 optional Brand projection;
+                nested Product.category uses this Feature 009 Category DTO with slug.
+              items: { $ref: '#/components/schemas/ProductWithCatalogSlug' }
+        meta: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page' }
+    ProductWithCatalogSlug:
+      type: object
+      additionalProperties: false
+      required: [documentId, name, attributes, category, variants, media]
+      properties:
+        documentId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        attributes: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Attributes' }
+        category: { $ref: '#/components/schemas/Category' }
+        variants:
+          type: array
+          minItems: 1
+          items: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Variant' }
+        media:
+          type: array
+          items: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/MediaItem' }
+        brand:
+          allOf:
+            - $ref: '../../008-commerce-brands/contracts/openapi.yaml#/components/schemas/ProductBrand'
+          description: Omitted for unbranded Products or when the Brand is unpublished.
     BrandResponse:
       type: object
+      additionalProperties: false
       required: [data]
       properties:
-        data: { $ref: '#/components/schemas/Brand' }
+        data: { $ref: '../../008-commerce-brands/contracts/openapi.yaml#/components/schemas/Brand' }

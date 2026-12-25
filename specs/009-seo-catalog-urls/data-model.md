@@ -1,51 +1,54 @@
 # Feature 009 Data Model
 
-## Existing entities
+## Catalog documents
 
-### Category, Collection, Brand
+Category, Collection and Brand remain native Strapi Draft & Publish content types identified logically by `documentId`. Category and Collection gain optional native UID `slug` attributes with `targetField: name`, maxLength 255. Brand keeps its existing UID. Draft and published physical rows may each hold a value; the same logical document's versions do not conflict. Relations continue to use documentId/physical-version mapping and are not changed by slug operations.
 
-Each remains a Strapi Draft & Publish logical document identified internally by `documentId`. Category and Collection gain a native UID `slug` targeting `name`; Brand retains its current native UID. Existing relations continue to reference logical documents and must not be rewritten when slug changes.
+A draft with no name can have `slug = null`. It is not assigned a synthetic slug based on model name. When a nonblank name is later saved without a slug, the guarded write path calls Strapi's native UID generator. A published document that has no usable name and no slug is not made public by the migration; existing publication state is preserved and the current public projection continues to reject its invalid data.
 
-Draft and published physical versions may hold distinct UID values for one `documentId`. Those versions are not competing logical owners. Values on different logical documents remain unique within each type across both states and against all permanent published reservations.
+## Internal Slug Reservation database model
 
-## Proposed persistent entity: Slug Reservation
+Register one Strapi `Model` before `db.init` through the core model registry. It is not a content type and has no ordinary Content Manager or Content API CRUD surface. Strapi schema sync owns the table and index.
 
-A private, non-Draft-and-Publish Commerce content type (or equivalent Strapi-managed table) with these fields:
+| Field | Database meaning |
+|---|---|
+| `id` | Strapi-managed physical primary key. |
+| `entityType` | `category`, `collection`, or `brand`; scopes keys independently. |
+| `slugKey` | `normalizeBrandValue(publishedSlug)`: NFKC, trim, lowercase, NFKC. This is the unique lookup/equivalence key. |
+| `ownerDocumentId` | Logical document owner, not a physical row id. No foreign key. |
 
-| Field | Type/constraint | Meaning |
-|---|---|---|
-| `entityType` | required enum: `category`, `collection`, `brand` | Scopes uniqueness independently per catalog type. |
-| `slug` | required string, same max length and canonical format as the matching UID | Actually published current or historical address. |
-| `ownerDocumentId` | required string | Stable logical owner; deliberately not a foreign key. |
+**Required index**: named unique composite index `(entityType, slugKey)` using Strapi model metadata `indexes`. It is the database race guard for published reservations. The published DTO provides the exact current slug text; history rows need only reserve its normalized equivalence key. This preserves Brand's accepted case/whitespace uniqueness equivalence and lets case-only path variants resolve to the current exact slug.
 
-Required database constraint: unique composite key `(entityType, slug)`. Query index/unique index supports direct lookup. No foreign key to the entity table: rows survive final deletion. No timestamp, redirect target, chain pointer, or synthetic “previous value” is necessary to satisfy the approved behavior.
+No entity FK, expiry, delete cleanup, redirect target, chain pointer, manual release operation, or draft-only reservation is present. Rows survive physical catalog deletion indefinitely.
 
-### Invariants
+## Invariants
 
-1. A reservation is created only when a slug is first successfully published, or by upgrade for the current slug of an entity that is currently published.
-2. The `(entityType, slug)` owner never changes. Reusing an old slug by the same `ownerDocumentId` is valid; another owner is rejected.
-3. Current and old published slugs all remain in the reservation set indefinitely. Draft-only values do not enter it.
-4. A reservation resolves only by loading its owner `documentId` in the current published state and applying existing availability/visibility rules. Missing, unpublished, deleted, unavailable, or invisible owner returns 404.
-5. The public DTO's slug is the owner's current published slug. Historical slug lookup therefore maps directly to current; no redirect history graph exists.
-6. Entity publish and all required reservation writes commit or roll back together under the existing exclusive catalog lock. Database unique constraint is the final cross-writer guard.
-7. Physically deleting a catalog document never deletes its reservations. There is no release or expiry operation.
+1. One `(entityType, slugKey)` belongs to one `ownerDocumentId` forever.
+2. A value is reserved on first successful publication; upgrade reserves only each current published UID. Intermediate draft values are never stored as published history.
+3. Current and historical values for an owner are represented by their reservation keys. Same-owner insert/reuse is idempotent; another owner is rejected.
+4. All draft and published physical UID values on different documentIds are checked against each other under the exclusive lock. Values on versions of one documentId are exempt. Existing Brand's name validation and slug normalizer remain authoritative.
+5. A reservation is public only while the owner has a currently published version and passes existing type-specific visibility/eligibility checks. Otherwise lookup returns generic 404, while the key remains reserved.
+6. A slug lookup returns the current public DTO with the current exact slug. Historical keys map directly to documentId; there is no history graph and no chain/cycle.
+7. Publish and reservation changes commit or roll back together. Unpublish, discardDraft and delete never remove reservation rows.
+
+## Backfill algorithm
+
+After schema sync, inspect all physical rows from the Strapi Query Engine for Category, Collection and Brand, selecting `id`, `documentId`, `locale`, `name`, `slug`, and `publishedAt`. Query Engine returns physical rows; do not use Document Service status projection for this enumeration.
+
+Preserve every existing UID. For each missing Category/Collection UID with a usable name, generate a native UID candidate. Read existing stored slug keys and current published reservations before assigning any generated values. Process missing candidates in deterministic order `(entityType, normalized candidate, documentId, locale, draft/published state, physical id)`. Allocate the first available base or `-N` key not owned by another documentId; same-document draft/published rows may reuse a key. This order and preloaded occupied set prevent a generated suffix from overwriting or taking a later existing value. If a candidate cannot be generated because there is no usable name, leave the field null. Do not edit Brand UID values.
+
+For each current published row with a nonblank slug, ensure a reservation exists for its normalized key and documentId. Do not reserve a draft-only value or invent an earlier slug. Process all row edits, reservations and the version marker in one transaction.
 
 ## State transitions
 
-| Event | Entity UID state | Reservation state | Public lookup |
+| Event | UID values | Reservation keys | Public result |
 |---|---|---|---|
-| Create/save draft | native UID populated or manually set | unchanged | not public |
-| Edit draft slug | draft changes; published version stays as-is | unchanged | old published address remains current |
-| Publish new object | published UID becomes current | reserve current published UID | current slug returns DTO |
-| Publish changed slug | published UID becomes new current | add new slug; retain previous reservation | both return DTO with current slug |
-| Reuse own historical slug | current becomes reused value | existing ownership retained; no duplicate owner | reused and other old slugs return current DTO |
-| Unpublish | no published version | retain all ownership | all owner slugs return 404 |
-| Republish same non-deleted object | published version restored | retain/add its published UID | its reservations resolve again |
-| Physical delete | document versions removed | retain all ownership permanently | all owner's slugs return 404 permanently |
-| Upgrade/backfill | fill only missing Category/Collection values; preserve existing Brand values | add only current published values | published values resolve; draft-only values remain unreserved |
-
-## Backfill identity/version rules
-
-Backfill enumerates logical entities by stable `documentId`, examines draft and published versions separately, and does not recreate documents. It generates values only where absent. If a collision requires a numeric suffix, it chooses an unused value for that entity type and logical owner, accounting for all draft/published values of other owners and all reservations. Existing Brand slugs are not normalized or changed. For a currently published document, reserve the actual current published slug, not an unsaved draft value. For a draft-only document, do not create a published reservation.
-
-The exact Strapi API/SQL operation for preserving both D&P physical rows is a PLAN review gate; see [research.md](research.md). Migration must fail closed on ambiguous ownership or an unsafe collision rather than overwrite existing values.
+| Create draft with name and absent slug | Native UID service generates candidate; Commerce allocator resolves conflicts. | None. | No public result. |
+| Create/update incomplete draft without a usable name | Preserve supplied existing UID or leave absent. | None for a draft-only value. | No public result. |
+| Edit draft slug on published document | Draft changes; published row stays unchanged. | No new key. | Old published slug remains current. |
+| Publish changed slug | Published version adopts draft UID. | Add new key; retain old key. | Both keys return current published DTO. |
+| Reuse own old key | Current published UID becomes reused value. | Existing key still owned by same documentId. | All owner keys return DTO with the current UID. |
+| Unpublish | Published row disappears per native D&P. | No keys removed. | All owner keys return generic 404. |
+| Republish same non-deleted document | Native D&P recreates published row. | Keep old keys and reserve current key. | Owner keys resolve again. |
+| Physical delete | Native D&P rows are removed. | No cleanup. | Owner keys return generic 404 forever. |
+| Initial backfill | Fill only missing Category/Collection physical UID values. | Reserve only current published slug keys, never draft-only values. | Existing eligible published items resolve. |

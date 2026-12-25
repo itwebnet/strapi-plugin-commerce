@@ -1,42 +1,61 @@
-# Feature 009 Validation Plan (Owner-run dynamic checks)
+# Feature 009 Validation Plan
 
-This file defines future proof scenarios. It is not a command guide and no check here was run during PLAN. Owner runs integration, upgrade, database, Strapi, Docker, and runtime acceptance only after the exact revision receives Architect static approval and all required unit/source checks pass. Use the Feature 007 isolation and guarded validation workflow; never use ABS, PROD, or legacy test-host data.
+This is a future validation guide. Nothing here was executed during PLAN correction. Codex does not run Strapi, database, Docker, upgrade, integration, or runtime scenarios. Owner runs those only after Architect static review and required unit/source checks for the exact revision.
 
-## Source and unit evidence (Codex during IMPLEMENT)
+## Codex during IMPLEMENT: isolated unit/source evidence
 
-- Pure unit checks for native UID configuration, generated missing values, manual value retention, rename stability, numeric suffix collision selection, and draft versus published transition behavior.
-- Unit checks for reservation ownership: same owner reuse; rejection of a different owner; type isolation; direct historical-to-current resolution; no chain/cycle representation; 404 state mapping.
-- Unit checks for publication failure rollback contract and public DTO compatibility. Keep tests isolated from live services and real databases.
-- Non-runtime source checks for schema UID options, unique composite index, route registration/order, DTO projections, and unchanged documentId route contracts.
-- Do not mark any DB-backed test as unit based only on its suite name. Codex does not run retained-data upgrade, integration, or runtime checks.
+- Native UID service selection from `name`, no regeneration on rename, manual UID retention, missing-name draft behavior, and collision suffix ordering.
+- `normalizeBrandValue` key equality, type scope, same-document draft/published exemption, other-document conflict, historical same-owner reuse, and permanent owner conflict.
+- Action lifecycle contract for create(status=published), update, publish, unpublish, discardDraft, clone and delete; failure from reservation insert rolls back mutation and reservation state.
+- Read resolution maps current/history key to current published owner DTO, returns generic 404 for unavailable state, and uses the existing eligibility/projection result.
+- Source checks: internal model is registered before database-model build; composite index is unique; no reservation content type or public CRUD routes exist; route order and OpenAPI match; all Category projection shapes add slug; collection detail and Brand DTO stay compatible.
+- Only isolated tests without real services or DB can be run by Codex. Do not classify a live database test as a unit based on its suite name.
 
-## Owner-run retained-data upgrade proof
+## Owner: serialized retained-data upgrade
 
-Pin and record the exact starting code revision and isolated environment. Capture before-state for each logical category, collection, and brand: documentId, locales, draft/published existence, slug values, user content, media, relations, visibility settings, and relevant counts. Upgrade with a representative retained catalog containing duplicate names, draft-only entities, published entities, existing Brand slugs, and differing draft/published content. Capture the same after-state.
+Use the Feature 007 guarded isolated environment and synthetic retained catalog. Record source/config identity. Stop old Commerce writers. Start one new-version instance as the schema-sync/backfill leader, then start replicas only after bootstrap succeeds. Do not attempt simultaneous migration-start instances or mixed old/new writers.
+
+Before and after, capture physical draft/published rows for Category, Collection and Brand: physical row ids, documentId, locale, names, UIDs, publishedAt/status, attributes/content, relation and media targets, visibility settings, and relevant counts.
+
+Include at least:
+
+- Existing published and draft versions with differing names/content and missing Category/Collection slugs.
+- Same-name rows across logical documents, names whose generated candidate collides with an existing `-N` slug, and a draft/published pair on one documentId.
+- Incomplete draft with missing/blank name, slug absent and slug present.
+- Existing Brand values with mixed case, and current published Brand values.
+- Current published rows whose draft slug differs; draft-only rows; existing relations and category hierarchy.
 
 Pass criteria:
 
-1. All prior documentIds, statuses, content, relation targets, media, visibility settings, and existing Brand slug values are unchanged.
-2. Missing Category/Collection UIDs are generated from the corresponding names; colliding values use unique numeric suffixes without cross-document collisions.
-3. Only current published slugs are initially reserved; draft-only values and nonexistent prior history are absent from reservations.
-4. No relation points to a different logical object and no catalog document is replaced.
-5. A second startup/retry is idempotent and does not alter established values or reservations.
-6. Failure injected during backfill leaves no partially committed slug/reservation state and prevents the app from serving the incomplete catalog.
+1. Strapi schema sync adds only the intended columns/model table/index; the single sync diff is committed transactionally.
+2. The targeted physical-row update preserves every physical id, documentId, locale, publishedAt, content, status, relationship, media reference and non-slug field. Existing Brand UID values remain byte-for-byte unchanged.
+3. Missing Category/Collection slugs get native name-derived values; generated collisions resolve deterministically without changing any pre-existing value. Blank-name drafts remain slugless and create no reservations.
+4. Initial reservation keys include current published slugs only. Draft-only and inferred earlier values are absent. Same-document D&P values do not conflict; different documentIds do.
+5. A backfill transaction failure leaves no partial slug values, reservation rows or completion marker. Restart with the same code revision retries successfully. Second successful startup is idempotent.
+6. A second app instance started only after the leader succeeds sees the completed version and serves normally. The upgrade procedure demonstrably prevents a second concurrent schema-sync leader and old-version writers.
 
-## Owner-run behavior and public contract
+## Owner: CRUD, publication, bulk, uniqueness
 
-Exercise each type independently (Category, Collection, Brand):
+Exercise Category, Collection and Brand separately:
 
-- Create from name, manually edit UID, rename without slug edit, then verify the UID remains stable.
-- Save changed draft slug while currently published; confirm current public lookup remains on the published slug and draft value has no reservation/public response.
-- Publish the changed slug; confirm new slug resolves, old slug also resolves directly to a DTO whose slug is the new current value, and frontend issues a single 301. Inspect response behavior to rule out chain or cycle.
-- Attempt same slug on another logical object in draft and publish paths, including concurrent requests; verify no second owner succeeds. Verify same document's draft/published variants do not conflict and same-owner historical reuse succeeds.
-- Inject publication failure and confirm prior published slug and complete reservation set remain unchanged.
-- Unpublish: current and historical lookup return 404 while reservations remain. Republish the same object and confirm they resolve again.
-- Physically delete an object: all its slugs return 404 permanently and remain unavailable to other objects.
-- Confirm generic visibility/availability restrictions and draft confidentiality are preserved.
-- Run all existing documentId route scenarios; compare existing Brand DTO and route behavior, allowing only approved additive Category/Collection `slug` fields.
+- Create with a nonblank name and absent slug via Content Manager and Document Service; confirm generated UID and manual edit. Save incomplete draft without a name; confirm no fabricated model-name slug. Add name later and save without UID; confirm native generation. Rename with an established UID; confirm stability.
+- Save a changed slug in draft while a published row exists; current public lookup remains unchanged and no new history key appears.
+- Publish the changed slug; old and new normalized keys resolve directly to current published DTO. Inject a reservation insert failure and verify publication plus ledger both roll back.
+- Reject collisions against drafts, published rows and history for a different documentId, including case-only Brand-equivalent values. Permit same-document draft/published value and same-owner historical reuse. Verify numeric suffix for a generated collision and rejection for an explicitly supplied duplicate.
+- Test native create with `status: published`, update, publish, unpublish, discardDraft, clone, delete, and Content Manager bulk publish/unpublish/delete. Verify every supported operation traverses the Commerce lock/middleware. A clone with an inherited conflicting slug must be rejected unless a unique new value is supplied.
+- Unpublish returns 404 for all owner keys but keeps them reserved. Republish restores lookup. Delete returns 404 permanently and another object still cannot claim those keys.
+
+## Owner: public API contract
+
+Test exact route/DTO shapes from [contracts/openapi.yaml](contracts/openapi.yaml):
+
+- Category list, Category Detail category and children, Category Tree nodes, and nested `Product.category` each include required slug; all other existing Category fields remain.
+- Collection list adds slug. Collection documentId detail and slug detail both retain `documentId`, `name`, `products`, and the existing `meta`; Product and Variant eligibility, media filtering, Brand embedding and pagination remain the Feature 001/003/008 behavior.
+- Brand list/detail and Product Brand DTO remain unchanged.
+- Each current and historical slug lookup uses the same public projection as its documentId detail operation while holding one shared catalog read lock for reservation lookup and entity resolution.
+- Upper/lowercase valid UID routes resolve under the Feature 008 normalizer; response `data.slug` supplies exact current case. UID-invalid or overlong path values return generic 400. Valid unknown, draft-only, unpublished, deleted or ineligible values return the same generic 404. DB/lock failures return generic 503. Existing query parameter rules remain type-specific.
+- Compare path slug to returned current `data.slug`; consuming frontend performs one direct 301. Commerce does not issue redirects, and no slug chains/cycles are stored.
 
 ## Evidence to retain
 
-Record source SHA, environment/config identity, guarded command/output, before/after snapshots, and scenario outcomes. A passing schema sync or row count alone is insufficient proof of business-data and relation preservation. Preserve prior Feature 007 open validations and do not mark them complete here.
+Record full source SHA, environment/config identity, guarded command/output, before/after physical-row snapshots and scenario results. A schema-sync exit code or row count alone does not establish business-data preservation. Do not mark the prior Feature 007 or other open Commerce checks complete.
