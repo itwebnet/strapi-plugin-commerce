@@ -6,7 +6,7 @@ test('reservation model has the private ownership columns and a type-scoped uniq
   assert.equal(reservation.slugReservationModel.tableName, 'commerce_slug_reservations');
   assert.deepEqual(reservation.slugReservationModel.indexes, [{
     name: 'commerce_slug_reservations_type_key_unique',
-    columns: ['entityType', 'slugKey'],
+    columns: ['entity_type', 'slug_key'],
     type: 'unique',
   }]);
   assert.deepEqual(Object.keys(reservation.slugReservationModel.attributes), ['id', 'entityType', 'slugKey', 'ownerDocumentId']);
