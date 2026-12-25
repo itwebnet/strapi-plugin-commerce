@@ -120,3 +120,7 @@ Owner authorized correction of closed existing Product OpenAPI schemas. PLAN now
 - Implementation source commit `85403564ef3a874b4c412f42ca4eb9e230bee368` was committed on the authorized feature branch; the permitted unit/source checks above were rerun against that exact source revision. The final delivery SHA is verified against the authorized remote after the evidence-only follow-up is pushed.
 - Codex did not run Docker, Compose, Strapi, database, migrations, integration/non-unit contract/E2E/runtime checks, aggregate suites, BUILD, or DEPLOY. Owner retained-data and runtime acceptance is NOT RUN. Architect static review and Owner approval are pending. Feature 009 release gate #4 remains open.
 - T001–T024 are marked complete as implementation/preparation tasks; this does not mark Owner-run validation successful. Exact delivered commit/local/remote SHA and final worktree state are recorded here after delivery.
+
+## Architect correction — 2026-12-25
+
+Owner authorized direct connector correction after confirming clean local HEAD `c6f19a785f414fbda7b554a5999e30d4c9d5ea8e`. Static finding: Product backfill could mark completion with missing or invalid published slug. Product-only validity guard added inside the existing transaction in `241a192ab4d03d684afcd095164087efdbd5787c`; isolated rollback regressions for missing and invalid published values added in `5ce383ea8dd566f863ac36a08a30bd65f0c3ef06`. Feature 009 behavior unchanged. Corrected unit/source evidence pending Owner execution; VALIDATE not authorized. Architect ran no tests.
