@@ -864,7 +864,7 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
       }
       if (context.action === 'clone') {
         context.params.data ??= {};
-        await guardSlugOperation(strapi, () => prepareCatalogSlugInput(strapi, context.uid, context.params.documentId, context.params.data));
+        await guardSlugOperation(strapi, () => prepareCatalogSlugInput(strapi, context.uid, context.params.documentId, context.params.data, true));
         await validateRecord(strapi, context.uid, context.params.documentId, context.params.data, 'draft', true);
       }
       if (context.action === 'publish') {
