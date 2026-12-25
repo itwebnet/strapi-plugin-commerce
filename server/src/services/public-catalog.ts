@@ -14,7 +14,7 @@ export type PublicMediaItem = { type: CatalogMediaKind; url: string; mime: strin
 export type PublicMediaPolicy = { configuredProvider?: unknown; providerIsPrivate: boolean };
 export type PublicVariantSource = { documentId: string; sku: string; attributes?: unknown; priceAmount: string; currency: string; stock: number; media?: PublicMediaSource[]; product?: PublicProductSource };
 export type PublicBrandSource = { documentId: string; name: string; slug: string; logo?: PublicMediaSource | null; description?: string | null };
-export type PublicProductSource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[]; category?: PublicCategorySource; variants?: PublicVariantSource[]; brand?: PublicBrandSource; brandDocumentId?: unknown };
+export type PublicProductSource = { documentId: string; name: string; slug: string; attributes?: unknown; media?: PublicMediaSource[]; category?: PublicCategorySource; variants?: PublicVariantSource[]; brand?: PublicBrandSource; brandDocumentId?: unknown };
 export type PublicCategorySource = CategoryHierarchySnapshot & { name: string; slug: string; attributes?: unknown; media?: PublicMediaSource[]; id?: number };
 
 /** Local Upload URLs are public only when both the configured and stored provider are local and the native provider is not private. */
@@ -91,7 +91,7 @@ export function projectProduct(product: PublicProductSource, definitions: Attrib
     eligibleVariant(variant, definitions))
     .sort((a, b) => a.documentId.localeCompare(b.documentId)).map((variant) => projectVariant(variant, mediaPolicy));
   if (!variants.length) return undefined;
-  return { documentId: product.documentId, name: product.name, attributes: product.attributes ?? {},
+  return { documentId: product.documentId, name: product.name, slug: product.slug, attributes: product.attributes ?? {},
     category: projectCategory(product.category, mediaPolicy), variants, media: projectPublicMedia(product.media, mediaPolicy, ['image']),
     ...(product.brand ? { brand: { documentId: product.brand.documentId, name: product.brand.name, slug: product.brand.slug,
       logo: projectPublicMedia(product.brand.logo ? [product.brand.logo] : [], mediaPolicy, ['image'])[0] ?? null,
@@ -125,9 +125,10 @@ async function findAll(strapi: any, uid: string, params: Record<string, unknown>
   return strapi.documents(uid).findMany(params);
 }
 
-export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categoriesTree' | 'category' | 'categoryProducts' | 'products' | 'product' | 'collections' | 'collection' | 'brands' | 'brand' | 'brandProducts' | 'categoryBySlug' | 'collectionBySlug' | 'brandBySlug', args: { documentId?: string; slug?: string; limit?: number; offset?: number }): Promise<any> {
+export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categoriesTree' | 'category' | 'categoryProducts' | 'products' | 'product' | 'productBySlug' | 'collections' | 'collection' | 'brands' | 'brand' | 'brandProducts' | 'categoryBySlug' | 'collectionBySlug' | 'brandBySlug', args: { documentId?: string; slug?: string; limit?: number; offset?: number }): Promise<any> {
   return withReadLock(strapi, async () => {
-    const slugLookup = kind === 'categoryBySlug' ? 'category' : kind === 'collectionBySlug' ? 'collection' : kind === 'brandBySlug' ? 'brand' : undefined;
+    const slugLookup = kind === 'categoryBySlug' ? 'category' : kind === 'collectionBySlug' ? 'collection'
+      : kind === 'brandBySlug' ? 'brand' : kind === 'productBySlug' ? 'product' : undefined;
     if (slugLookup) {
       const owner = await findCatalogSlugOwner(strapi, slugLookup, args.slug ?? '');
       if (!owner) return undefined;

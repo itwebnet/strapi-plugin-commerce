@@ -1,6 +1,65 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as reservation from '../../server/src/services/catalog-slug-reservation';
+import productSchema from '../../server/src/content-types/product/schema';
+
+test('Product schema uses an optional native UID targeting name and Product maps into the shared slug namespace', () => {
+  assert.deepEqual((productSchema as any).attributes.slug, { type: 'uid', targetField: 'name', maxLength: 255 });
+  assert.equal((reservation as any).slugEntityType('plugin::commerce.product'), 'product');
+});
+
+test('Product draft slug generation is name-derived, stable on rename, and Product-wide unique', async () => {
+  let generated = 0;
+  const rows = [{ documentId: 'other-product', slug: 'synthetic-shirt' }];
+  const fake: any = {
+    documents: (uid: string) => ({
+      findOne: async () => uid.endsWith('.product') ? { documentId: 'prod-shirt', name: '', slug: null } : undefined,
+      findMany: async ({ status }: any) => rows.map((row) => ({ ...row, status })),
+    }),
+    plugin: () => ({ service: () => ({ generateUIDField: async ({ data }: any) => {
+      generated += 1;
+      return data.name.toLowerCase().replaceAll(' ', '-');
+    } }) }),
+    db: { query: () => ({ findOne: async () => undefined }) },
+  };
+  const data: Record<string, any> = { name: 'Synthetic Shirt' };
+  await (reservation as any).prepareCatalogSlugInput(fake, 'plugin::commerce.product', 'prod-shirt', data);
+  assert.equal(data.slug, 'synthetic-shirt-1');
+  assert.equal(generated, 1);
+
+  fake.documents = () => ({ findOne: async () => ({ documentId: 'prod-shirt', name: 'Synthetic Shirt', slug: 'manual-shirt' }), findMany: async () => [] });
+  const rename: Record<string, any> = { name: 'Renamed Shirt' };
+  await (reservation as any).prepareCatalogSlugInput(fake, 'plugin::commerce.product', 'prod-shirt', rename);
+  assert.equal(rename.slug, 'manual-shirt');
+});
+
+test('Product manual slug edits are retained and published history remains owned by the Product documentId', async () => {
+  const rows: any[] = [];
+  const reservations: any[] = [];
+  const fake: any = {
+    documents: () => ({ findOne: async () => ({ documentId: 'prod-a', name: 'Old Name', slug: 'old-name' }), findMany: async () => rows }),
+    db: { query: () => ({
+      findOne: async ({ where }: any) => reservations.find((row) => row.entityType === where.entityType && row.slugKey === where.slugKey),
+      create: async ({ data }: any) => { reservations.push(data); return data; },
+    }) },
+  };
+  const edit = { slug: 'manual-address' };
+  await (reservation as any).prepareCatalogSlugInput(fake, 'plugin::commerce.product', 'prod-a', edit);
+  assert.equal(edit.slug, 'manual-address');
+  await (reservation as any).reserveCatalogSlug(fake, 'product', 'Old-Name', 'prod-a');
+  await (reservation as any).reserveCatalogSlug(fake, 'product', 'old-name', 'prod-a');
+  assert.equal(reservations.length, 1);
+  await assert.rejects((reservation as any).reserveCatalogSlug(fake, 'product', 'OLD-NAME', 'prod-b'),
+    (error: any) => error.code === 'CATALOG_SLUG_CONFLICT');
+
+  fake.documents = () => ({ findOne: async () => ({ documentId: 'prod-a', name: 'Old Name', slug: 'old-name' }),
+    findMany: async () => [{ documentId: 'prod-a', slug: 'old-name' }] });
+  await assert.rejects((reservation as any).prepareCatalogSlugInput(fake, 'plugin::commerce.product', 'prod-a', {}, true),
+    (error: any) => error.code === 'CATALOG_SLUG_CONFLICT');
+  const cloneEdit = { slug: 'new-owner-address' };
+  await (reservation as any).prepareCatalogSlugInput(fake, 'plugin::commerce.product', 'prod-a', cloneEdit, true);
+  assert.equal(cloneEdit.slug, 'new-owner-address');
+});
 
 test('reservation model has the private ownership columns and a type-scoped unique key', () => {
   assert.equal(reservation.slugReservationModel.tableName, 'commerce_slug_reservations');

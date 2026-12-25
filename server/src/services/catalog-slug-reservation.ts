@@ -2,7 +2,7 @@ import { normalizeBrandValue } from './catalog-integrity';
 
 export const SLUG_RESERVATION_UID = 'plugin::commerce.slug-reservation';
 
-export type SlugEntityType = 'category' | 'collection' | 'brand';
+export type SlugEntityType = 'category' | 'collection' | 'brand' | 'product';
 export type SlugCandidate = {
   entityType: SlugEntityType;
   ownerDocumentId: string;
@@ -17,6 +17,7 @@ const uidByType: Record<SlugEntityType, string> = {
   category: 'plugin::commerce.category',
   collection: 'plugin::commerce.collection',
   brand: 'plugin::commerce.brand',
+  product: 'plugin::commerce.product',
 };
 
 export function slugEntityType(uid: string): SlugEntityType | undefined {

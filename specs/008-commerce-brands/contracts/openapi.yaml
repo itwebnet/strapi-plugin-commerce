@@ -175,7 +175,7 @@ components:
     ProductWithBrand:
       type: object
       additionalProperties: false
-      required: [documentId, name, attributes, category, variants, media]
+      required: [documentId, name, slug, attributes, category, variants, media]
       description: >-
         Effective Product DTO for Feature 008. This is the Feature 001 Product
         schema plus the optional public Brand property. The same additive field
@@ -189,6 +189,10 @@ components:
         name:
           type: string
           minLength: 1
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 255
         attributes:
           $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Attributes'
         category:

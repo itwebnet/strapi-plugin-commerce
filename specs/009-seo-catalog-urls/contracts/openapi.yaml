@@ -323,10 +323,11 @@ components:
     ProductWithCatalogSlug:
       type: object
       additionalProperties: false
-      required: [documentId, name, attributes, category, variants, media]
+      required: [documentId, name, slug, attributes, category, variants, media]
       properties:
         documentId: { type: string, minLength: 1 }
         name: { type: string, minLength: 1 }
+        slug: { type: string, minLength: 1, maxLength: 255 }
         attributes: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Attributes' }
         category: { $ref: '#/components/schemas/Category' }
         variants:

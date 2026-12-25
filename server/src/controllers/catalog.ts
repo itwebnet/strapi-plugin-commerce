@@ -116,4 +116,13 @@ export default ({ strapi }: { strapi: any }) => ({
       ctx.body = { data };
     } catch { publicError(ctx, 503, 'Catalog is unavailable.'); }
   },
+  async getProductBySlug(ctx: any) {
+    if (Object.keys(ctx.query).length) return publicError(ctx, 400, 'Query parameters are not supported.');
+    if (!isValidCatalogSlug(ctx.params.slug)) return publicError(ctx, 400, 'Invalid catalog slug.');
+    try {
+      const data = await readPublicCatalog(strapi, 'productBySlug', { slug: ctx.params.slug });
+      if (!data) return publicError(ctx, 404, 'Catalog item not found');
+      ctx.body = { data };
+    } catch { publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
 });

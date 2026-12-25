@@ -8,6 +8,7 @@ export default {
   attributes: {
     category: { type: 'relation', relation: 'manyToOne', target: 'plugin::commerce.category', inversedBy: 'products', required: true },
     name: { type: 'string' },
+    slug: { type: 'uid', targetField: 'name', maxLength: 255 },
     attributes: { type: 'json', customField: 'plugin::commerce.attributes-editor', default: {} },
     media: { type: 'media', multiple: true, allowedTypes: ['images'] },
     variants: { type: 'relation', relation: 'oneToMany', target: 'plugin::commerce.variant', mappedBy: 'product' },

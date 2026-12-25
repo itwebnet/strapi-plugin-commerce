@@ -11,12 +11,12 @@ export const definitions: AttributeDefinition[] = [
 ];
 
 export const apparelCategory: PublicCategorySource = { documentId: 'cat-apparel', name: 'Synthetic Apparel', slug: 'synthetic-apparel', attributes: { department: 'synthetic_apparel' } };
-const apparelProductBase: PublicProductSource = { documentId: 'prod-shirt', name: 'Synthetic Shirt', attributes: { material: 'synthetic_cotton' }, category: apparelCategory };
+const apparelProductBase: PublicProductSource = { documentId: 'prod-shirt', name: 'Synthetic Shirt', slug: 'synthetic-shirt', attributes: { material: 'synthetic_cotton' }, category: apparelCategory };
 export const apparelVariant: PublicVariantSource = { documentId: 'var-m', sku: 'SYN-APPAREL-M', attributes: { size: 'M' }, priceAmount: '49.90', currency: 'USD', stock: 8, product: apparelProductBase };
 export const apparelProduct: PublicProductSource = { ...apparelProductBase, variants: [apparelVariant] };
 
 export const electronics: { category: PublicCategorySource; product: PublicProductSource; variant: PublicVariantSource } = {
   category: { documentId: 'cat-electronics', name: 'Synthetic Electronics', slug: 'synthetic-electronics', attributes: { sector: 'consumer_electronics' } },
-  product: { documentId: 'prod-device', name: 'Synthetic Device', attributes: { powerWatts: 65 }, category: { documentId: 'cat-electronics', name: 'Synthetic Electronics', slug: 'synthetic-electronics', attributes: { sector: 'consumer_electronics' } } },
+  product: { documentId: 'prod-device', name: 'Synthetic Device', slug: 'synthetic-device', attributes: { powerWatts: 65 }, category: { documentId: 'cat-electronics', name: 'Synthetic Electronics', slug: 'synthetic-electronics', attributes: { sector: 'consumer_electronics' } } },
   variant: { documentId: 'var-device', sku: 'SYN-ELECTRONICS-01', attributes: { wireless: false }, priceAmount: '129.001', currency: 'USD', stock: 3 },
 };

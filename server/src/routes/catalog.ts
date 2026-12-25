@@ -15,6 +15,7 @@ export default {
       { method: 'GET', path: '/catalog/brands/:documentId/products', handler: 'catalog.listBrandProducts', config: { auth: false, policies: [] } },
       { method: 'GET', path: '/catalog/brands/:documentId', handler: 'catalog.getBrand', config: { auth: false, policies: [] } },
       { method: 'GET', path: '/catalog/products', handler: 'catalog.listProducts', config: { auth: false, policies: [] } },
+      { method: 'GET', path: '/catalog/products/by-slug/:slug', handler: 'catalog.getProductBySlug', config: { auth: false, policies: [] } },
       { method: 'GET', path: '/catalog/products/:documentId', handler: 'catalog.getProduct', config: { auth: false, policies: [] } },
     ],
   },

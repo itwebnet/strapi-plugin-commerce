@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: CLARIFY — Owner decisions recorded; awaiting stage approval
+**Status**: IMPLEMENT — Owner authorized; source implementation in progress
 
 **Input**: Owner request to add human-readable Product slugs to Commerce so ABS can use product URLs without documentId.
 

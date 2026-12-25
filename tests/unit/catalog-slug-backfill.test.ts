@@ -10,7 +10,7 @@ test('post-schema slug backfill entry point is available for bootstrap', () => {
 function makeStrapi(initialRows: Record<string, any[]>, initialReservations: any[] = [], marker = false) {
   const rows = structuredClone(initialRows);
   const savedReservations = structuredClone(initialReservations);
-  const state = { marker, generateCalls: [] as any[], updates: [] as any[], transactionCount: 0 };
+  const state = { marker, productMarker: false, generateCalls: [] as any[], updates: [] as any[], transactionCount: 0 };
   const trx: any = (tableName: string) => ({
     where: (where: any) => ({ update: async (data: any) => {
       const all = Object.values(rows).flat();
@@ -22,12 +22,14 @@ function makeStrapi(initialRows: Record<string, any[]>, initialReservations: any
     } }),
   });
   trx.raw = async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined;
-  const snapshot = () => ({ rows: structuredClone(rows), reservations: structuredClone(savedReservations), marker: state.marker });
+  const snapshot = () => ({ rows: structuredClone(rows), reservations: structuredClone(savedReservations), marker: state.marker,
+    productMarker: state.productMarker });
   const restore = (value: any) => {
     for (const key of Object.keys(rows)) delete rows[key];
     Object.assign(rows, value.rows);
     savedReservations.splice(0, savedReservations.length, ...value.reservations);
     state.marker = value.marker;
+    state.productMarker = value.productMarker;
   };
   const runTransaction = async (callback: any) => {
     const before = snapshot();
@@ -59,8 +61,16 @@ function makeStrapi(initialRows: Record<string, any[]>, initialReservations: any
     store: (scope: any) => {
       assert.deepEqual(scope, { type: 'plugin', name: 'commerce' });
       return {
-        get: async ({ key }: any) => { assert.equal(key, 'catalog-slug-backfill-v1'); return state.marker ? true : null; },
-        set: async ({ key, value }: any) => { assert.equal(key, 'catalog-slug-backfill-v1'); state.marker = value; },
+        get: async ({ key }: any) => {
+          if (key === 'catalog-slug-backfill-v1') return state.marker ? true : null;
+          if (key === 'catalog-product-slug-backfill-v1') return state.productMarker ? true : null;
+          assert.fail(`unexpected marker ${key}`);
+        },
+        set: async ({ key, value }: any) => {
+          if (key === 'catalog-slug-backfill-v1') state.marker = value;
+          else if (key === 'catalog-product-slug-backfill-v1') state.productMarker = value;
+          else assert.fail(`unexpected marker ${key}`);
+        },
       };
     },
     plugin: (name: string) => {
@@ -108,6 +118,86 @@ test('backfill updates only missing Category/Collection physical slugs and reser
   ]);
   assert.equal(state.marker, true);
   assert.equal(state.updates.length, 3);
+});
+
+test('Product-only backfill runs after Feature 009 marker, preserves other entities, and reserves published Product slugs only', async () => {
+  const { strapi, rows, savedReservations, state } = makeStrapi({
+    'plugin::commerce.category': [{ id: 1, documentId: 'cat', name: 'Category', slug: 'category', publishedAt: 'now' }],
+    'plugin::commerce.collection': [{ id: 2, documentId: 'col', name: 'Collection', slug: 'collection', publishedAt: 'now' }],
+    'plugin::commerce.brand': [{ id: 3, documentId: 'brand', name: 'Brand', slug: 'brand', publishedAt: 'now' }],
+    'plugin::commerce.product': [
+      { id: 10, documentId: 'prod-a', locale: 'en', name: 'Rain Coat', slug: null, publishedAt: null },
+      { id: 11, documentId: 'prod-a', locale: 'en', name: 'Rain Coat', slug: null, publishedAt: 'now' },
+      { id: 12, documentId: 'prod-b', locale: 'en', name: 'Rain Coat', slug: null, publishedAt: null },
+      { id: 13, documentId: 'prod-existing', locale: 'en', name: 'Other', slug: 'rain-coat-1', publishedAt: 'now' },
+      { id: 14, documentId: 'prod-incomplete', locale: 'en', name: '  ', slug: null, publishedAt: null },
+    ],
+  }, [{ entityType: 'category', slugKey: 'old-category', ownerDocumentId: 'cat' }], true);
+
+  await (backfill as any).backfillProductSlugs(strapi);
+  const products = rows['plugin::commerce.product'];
+  assert.equal(products[0].slug, 'rain-coat');
+  assert.equal(products[1].slug, 'rain-coat');
+  assert.equal(products[2].slug, 'rain-coat-2');
+  assert.equal(products[3].slug, 'rain-coat-1');
+  assert.equal(products[4].slug, null);
+  assert.equal(state.marker, true);
+  assert.equal(state.productMarker, true);
+  assert.deepEqual(rows['plugin::commerce.category'][0].slug, 'category');
+  assert.deepEqual(rows['plugin::commerce.collection'][0].slug, 'collection');
+  assert.deepEqual(rows['plugin::commerce.brand'][0].slug, 'brand');
+  assert.deepEqual(savedReservations.map(({ entityType, slugKey, ownerDocumentId }) => ({ entityType, slugKey, ownerDocumentId })), [
+    { entityType: 'category', slugKey: 'old-category', ownerDocumentId: 'cat' },
+    { entityType: 'product', slugKey: 'rain-coat', ownerDocumentId: 'prod-a' },
+    { entityType: 'product', slugKey: 'rain-coat-1', ownerDocumentId: 'prod-existing' },
+  ]);
+  assert.equal(state.updates.length, 3);
+  assert.ok(state.updates.every((update) => update.tableName === 'commerce_products'));
+});
+
+test('Product backfill failure rolls back only Product slug, reservation, and marker state and can retry', async () => {
+  const { strapi, rows, state, savedReservations } = makeStrapi({
+    'plugin::commerce.product': [{ id: 10, documentId: 'prod-a', name: 'Rain Coat', slug: null, publishedAt: 'now' }],
+    'plugin::commerce.category': [], 'plugin::commerce.collection': [], 'plugin::commerce.brand': [],
+  }, [], true);
+  const query = strapi.db.query;
+  let shouldFail = true;
+  strapi.db.query = (uid: string) => {
+    const original = query(uid);
+    if (uid !== reservations.SLUG_RESERVATION_UID) return original;
+    return { ...original, create: async (args: any) => {
+      if (shouldFail) throw new Error('reservation failure');
+      return original.create(args);
+    } };
+  };
+  await assert.rejects((backfill as any).backfillProductSlugs(strapi), /reservation failure/);
+  assert.equal(rows['plugin::commerce.product'][0].slug, null);
+  assert.equal(state.marker, true);
+  assert.equal(state.productMarker, false);
+  assert.deepEqual(savedReservations, []);
+  shouldFail = false;
+  await (backfill as any).backfillProductSlugs(strapi);
+  assert.equal(rows['plugin::commerce.product'][0].slug, 'rain-coat');
+  assert.equal(state.productMarker, true);
+  const updates = state.updates.length;
+  await (backfill as any).backfillProductSlugs(strapi);
+  assert.equal(state.updates.length, updates);
+});
+
+test('conflicting pre-existing Product values owned by different documentIds fail without rewriting them', async () => {
+  const { strapi, rows, state, savedReservations } = makeStrapi({
+    'plugin::commerce.product': [
+      { id: 10, documentId: 'prod-a', name: 'Rain Coat', slug: 'Shared-Slug', publishedAt: 'now' },
+      { id: 11, documentId: 'prod-b', name: 'Blue Shirt', slug: 'shared-slug', publishedAt: null },
+    ],
+    'plugin::commerce.category': [], 'plugin::commerce.collection': [], 'plugin::commerce.brand': [],
+  }, [], true);
+  await assert.rejects((backfill as any).backfillProductSlugs(strapi), (error: any) => error.code === 'CATALOG_SLUG_CONFLICT');
+  assert.deepEqual(rows['plugin::commerce.product'].map((row) => row.slug), ['Shared-Slug', 'shared-slug']);
+  assert.equal(state.marker, true);
+  assert.equal(state.productMarker, false);
+  assert.deepEqual(savedReservations, []);
+  assert.equal(state.updates.length, 0);
 });
 
 test('blank-name drafts remain slugless and same-document draft/published rows may share a generated UID', async () => {

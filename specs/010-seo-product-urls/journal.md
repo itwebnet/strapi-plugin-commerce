@@ -94,3 +94,28 @@ Owner authorized correction of closed existing Product OpenAPI schemas. PLAN now
 - Explicitly separated Codex isolated unit and permitted source/type checks from Architect static review and Owner-run dynamic acceptance. Owner procedures remain preparation only; no dynamic check is marked executed. Feature 009 release gate #4 remains open.
 - Changes are limited to `tasks.md` and this journal. No source, schema, dependency, contract, quickstart, runtime, or test files were changed; no tests, Docker, Strapi, database, or migration commands were run.
 - Document-only validation performed: task checklist/ID/story-label/path format and requirement traceability review; full diff review; `git diff --check` passed. Task artifact delivery commit `e2553d95ca59725aaddc7b8a2a4bc9a765316e7e` was pushed to `origin/feature/010-seo-product-urls`; local and remote branch SHA matched at verification, and the worktree was clean. This journal evidence update is delivered in the follow-up commit.
+
+## 2026-12-25 — IMPLEMENT
+
+### Authority and baseline
+
+- Owner handoff authorizes IMPLEMENT for approved tasks T001–T024 on `feature/010-seo-product-urls`; VALIDATE is not authorized. The handoff baseline is `6d168948120e2df027e75b4c2733d767fa68139e`. Before edits, local HEAD and `origin/feature/010-seo-product-urls` matched that SHA and the worktree was clean.
+- Re-read effective repository instructions, Constitution, approved Feature 010 spec/plan/data model/contracts/tasks, Feature 007 operations guidance, and relevant Feature 009 implementation/artifacts. The approved requirements were preserved; only the stale `spec.md` stage label changed.
+- The `.nvmrc` toolchain was activated from `/home/red/.nvm/nvm.sh`: Node.js `v22.23.4`, npm `10.9.9`. `test:unit` expands to the entire compiled unit suite, so it was inspected and intentionally not run.
+
+### Implementation
+
+- Added optional native Product UID `slug` targeting `name`; registered Product in the existing type-scoped reservation helper. Existing generic mutation code already handles Product create/update/clone, normalized ownership, explicit publication reservations, rollback, and permanent history once Product is registered. No separate Product mutation boundary, ledger, index, or dependency was added.
+- Reused the Feature 009 deterministic backfill implementation for a Product-only pass with its own `catalog-product-slug-backfill-v1` marker, after the unchanged Feature 009 pass. Product slug writes, published Product reservations, and marker remain in the existing exclusive transaction. The old marker and other entity passes are preserved.
+- Added Product current/history public lookup using the existing reservation owner and read-lock path, the ordered by-slug route/controller handling, and current slug in all shared Product projections.
+- Added the required slug to the closed Product schemas in Features 001, 008, and 009. Inspected all six repository OpenAPI contracts: Features 003 and 005-category-hierarchy reference Feature 001 Product and contain no local Product schema. Feature 010 route/list/detail remains closed and declares required slug.
+- Added isolated reservation, backfill, mutation, route/controller, canonical projection, and nested Product DTO unit cases. Prepared guarded Owner terminal procedures for clean/retained upgrade, preservation, rollback/retry/idempotence, lifecycle, concurrency, eligibility, current/history API, error behavior, and documentId compatibility. No Owner procedure was run.
+
+### Verification and pending work
+
+- `npm run unit:compile`: passed.
+- Targeted `node --test` for `catalog-slug-reservation`, `catalog-slug-backfill`, `catalog-slug-mutation`, and `public-catalog`: 36 passed, 0 failed.
+- `npm run typecheck`: passed. `git diff --check`: passed.
+- Static PyYAML check parsed all six OpenAPI files; asserted required string slug/maxLength 255 and closed schemas in Features 001/008/009/010; confirmed Feature 003 and Feature 005-category-hierarchy Product references point to Feature 001. No contract or runtime server was started.
+- Codex did not run Docker, Compose, Strapi, database, migrations, integration/non-unit contract/E2E/runtime checks, aggregate suites, BUILD, or DEPLOY. Owner retained-data and runtime acceptance is NOT RUN. Architect static review and Owner approval are pending. Feature 009 release gate #4 remains open.
+- T001–T024 are marked complete as implementation/preparation tasks; this does not mark Owner-run validation successful. Exact delivered commit/local/remote SHA and final worktree state are recorded here after delivery.

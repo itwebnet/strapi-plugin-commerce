@@ -334,7 +334,7 @@ components:
     Product:
       type: object
       additionalProperties: false
-      required: [documentId, name, attributes, category, variants, media]
+      required: [documentId, name, slug, attributes, category, variants, media]
       properties:
         documentId:
           type: string
@@ -342,6 +342,10 @@ components:
         name:
           type: string
           minLength: 1
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 255
         attributes:
           $ref: '#/components/schemas/Attributes'
         category:

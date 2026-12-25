@@ -11,10 +11,14 @@ import {
 } from './catalog-slug-reservation';
 
 const BACKFILL_MARKER = 'catalog-slug-backfill-v1';
+const PRODUCT_BACKFILL_MARKER = 'catalog-product-slug-backfill-v1';
 const catalogModels: Array<{ entityType: SlugEntityType; uid: string }> = [
   { entityType: 'category', uid: UIDS.category },
   { entityType: 'collection', uid: UIDS.collection },
   { entityType: 'brand', uid: UIDS.brand },
+];
+const productModels: Array<{ entityType: SlugEntityType; uid: string }> = [
+  { entityType: 'product', uid: UIDS.product },
 ];
 
 type PhysicalCatalogRow = {
@@ -97,19 +101,19 @@ async function updatePhysicalSlug(strapi: any, trx: any, row: PhysicalCatalogRow
   row.slug = slug;
 }
 
-export async function backfillCatalogSlugs(strapi: any): Promise<void> {
+async function backfillModels(strapi: any, models: Array<{ entityType: SlugEntityType; uid: string }>, marker: string): Promise<void> {
   const store = strapi.store({ type: 'plugin', name: 'commerce' });
   await withCatalogTransaction(strapi, 'exclusive', async (trx) => {
-    if (await store.get({ key: BACKFILL_MARKER }) === true) return;
+    if (await store.get({ key: marker }) === true) return;
 
     const rows: PhysicalCatalogRow[] = [];
-    for (const { entityType, uid } of catalogModels) rows.push(...await physicalRows(strapi, entityType, uid));
+    for (const { entityType, uid } of models) rows.push(...await physicalRows(strapi, entityType, uid));
     const reservationQuery = strapi.db.query(SLUG_RESERVATION_UID);
     const reservations = await reservationQuery.findMany({ select: ['entityType', 'slugKey', 'ownerDocumentId'] });
     const occupied = existingValues(rows, reservations);
     const candidates = await generateCandidates(strapi, rows);
     const allocations = allocateSlugCandidates(candidates, occupied);
-    const uidByType = new Map(catalogModels.map(({ entityType, uid }) => [entityType, uid]));
+    const uidByType = new Map(models.map(({ entityType, uid }) => [entityType, uid]));
 
     for (const allocation of allocations) {
       const candidate = candidates.find((row) => row.entityType === allocation.entityType &&
@@ -125,6 +129,14 @@ export async function backfillCatalogSlugs(strapi: any): Promise<void> {
         await reserveCatalogSlug(strapi, row.entityType, row.slug, row.documentId);
       }
     }
-    await store.set({ key: BACKFILL_MARKER, value: true });
+    await store.set({ key: marker, value: true });
   });
+}
+
+export async function backfillCatalogSlugs(strapi: any): Promise<void> {
+  await backfillModels(strapi, catalogModels, BACKFILL_MARKER);
+}
+
+export async function backfillProductSlugs(strapi: any): Promise<void> {
+  await backfillModels(strapi, productModels, PRODUCT_BACKFILL_MARKER);
 }
