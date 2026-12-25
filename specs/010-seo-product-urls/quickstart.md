@@ -109,7 +109,7 @@ Run only `npm run unit:compile`, the four targeted compiled unit files named abo
 
 ### Codex implementation evidence
 
-- Delivered source SHA: recorded after commit and push below.
+- Implementation source SHA: `85403564ef3a874b4c412f42ca4eb9e230bee368`.
 - Toolchain: Node.js `v22.23.4`; npm `10.9.9`.
 - Inspected scripts: `unit:compile` is `tsc -p tests/unit/tsconfig.json`; `typecheck` is `tsc --noEmit`; `test:unit` compiles and runs every `tests/unit/dist/tests/unit/*.test.js`, so it was not run.
 - `npm run unit:compile`: passed.
@@ -118,3 +118,4 @@ Run only `npm run unit:compile`, the four targeted compiled unit files named abo
 - `git diff --check`: passed.
 - Static OpenAPI YAML parse: all six repository OpenAPI contracts parsed; the four closed Product response schemas (Features 001, 008, 009, and 010) require a string slug capped at 255 characters; Features 003 and 005-category-hierarchy reference Feature 001 Product and define no local Product schema.
 - T022 review: source, tasks, approved spec/plan/data model, and FR-001–FR-013 / SC-001–SC-007 coverage reviewed. Product behavior uses the existing generic mutation/reservation paths after adding Product to the shared entity mapping; no new mutation boundary or ledger was needed. Unit evidence is listed above. Owner retained-data, lifecycle, concurrency, and HTTP acceptance remains NOT RUN; Architect static review remains pending.
+- The listed unit/source checks were rerun against implementation source SHA `85403564ef3a874b4c412f42ca4eb9e230bee368`; this records the exact code revision under review. The final delivery revision may add only its delivery evidence record.
