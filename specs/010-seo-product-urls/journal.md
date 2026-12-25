@@ -1,0 +1,38 @@
+# Feature 010 Journal — SEO-friendly Product URLs
+
+## 2026-12-25 — SPECIFY preparation and delivery
+
+### Scope and authority
+
+- Owner-authorized stage: SPECIFY only. Do not start CLARIFY or PLAN until Architect review and Owner approval of this stage.
+- Scope: Product slug WHAT/WHY requirements and questions for CLARIFY. No code, schema, dependency, runtime, Docker, database, BUILD, or DEPLOY changes.
+- Explicit exclusions: Category, Collection, and Brand contracts; ABS changes; Commerce HTTP 301; broader commercial functionality.
+
+### Baseline and instructions
+
+- Repository: `itwebnet/strapi-plugin-commerce`; authorized remote: `https://github.com/itwebnet/strapi-plugin-commerce.git`.
+- Baseline: `ce71985ade913919c485f173eaf6eea490247d11` (`main` and `origin/main` at inspection).
+- Initial branch: `main`; initial worktree clean. Feature branch created: `feature/010-seo-product-urls`.
+- Read root `AGENTS.md`, `.agents/skills/speckit-specify/SKILL.md`, `.specify/templates/spec-template.md`, and `.specify/memory/constitution.md`.
+- `.specify/init-options.json` sets sequential feature numbering; Feature 010 is the next requested feature. `.specify/extensions.yml` is absent, so no SPECIFY hooks are registered.
+- No existing journal/handoff record for Feature 010 was found; this journal is the feature record.
+- Shared Engineering Standards migration/release/deployment documents are not required for SPECIFY: no migration design, release, or deployment is being performed. PLAN must assess persistent-data migration impact explicitly.
+
+### Evidence reviewed
+
+- Read all Feature 009 SPECIFY artifacts, including approved spec, plan, data model, research, checklist, tasks, quickstart, and public contracts where present.
+- Read Feature 001 Product lifecycle/admin contract and Product public API schema. Product uses draft saves and explicit authorized publication; Product public visibility also depends on existing published Variant eligibility.
+- Feature 009's slug behavior was treated as precedent only. Product-specific uniqueness, history/lifecycle, and backfill policy remain unresolved rather than being silently inherited.
+
+### SPECIFY outcome
+
+- Created `spec.md`, `checklists/requirements.md`, and this journal.
+- Recorded three CLARIFY decisions: uniqueness namespace/comparison/version participation; history and reservation behavior over Product lifecycle; existing-catalog backfill population and collision/incomplete-name handling.
+- Recorded persistent-data impact for PLAN: existing Product records may need slugs; PLAN must define supported states, preservation, compatibility, migration requirements, and validation evidence.
+- `.specify/feature.json` points to `specs/010-seo-product-urls` for downstream Spec Kit discovery.
+
+### Validation and delivery
+
+- SPECIFY quality review: sections and scope complete; checklist intentionally has unresolved items pending CLARIFY.
+- Document-only checks, commit SHA, push SHA, and final worktree state: to be recorded after execution.
+- Stop after delivery for independent Architect review and Owner approval.
