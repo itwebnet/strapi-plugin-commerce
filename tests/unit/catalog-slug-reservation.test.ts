@@ -102,3 +102,18 @@ test('automatically generated candidates receive the first free normalized numer
   const value = await (reservation as any).allocateGeneratedCatalogSlug(fake, 'collection', 'new-item', 'new-owner');
   assert.equal(value, 'new-item-2');
 });
+
+test('clone treats the source slug as occupied and permits a distinct explicit slug', async () => {
+  const source = { documentId: 'source', name: 'Source', slug: 'source-slug' };
+  const fake: any = {
+    documents: () => ({ findOne: async () => source, findMany: async () => [source] }),
+    db: { query: () => ({ findOne: async () => undefined }) },
+  };
+  await assert.rejects(reservation.prepareCatalogSlugInput(fake, 'plugin::commerce.collection', 'source', {}, true),
+    reservation.CatalogSlugReservationConflict);
+  await assert.rejects(reservation.prepareCatalogSlugInput(fake, 'plugin::commerce.collection', 'source', { slug: 'source-slug' }, true),
+    reservation.CatalogSlugReservationConflict);
+  const data = { slug: 'new-slug' };
+  await reservation.prepareCatalogSlugInput(fake, 'plugin::commerce.collection', 'source', data, true);
+  assert.equal(data.slug, 'new-slug');
+});
