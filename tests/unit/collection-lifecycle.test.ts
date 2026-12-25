@@ -113,8 +113,21 @@ test('native Collection publication reserves its slug atomically and never write
       }),
       queryBuilder: () => ({ update: () => { writes += 1; return { where: () => ({ execute: async () => undefined }) }; } }) },
     documents,
+    dirs: { app: { root: process.cwd() } },
+    contentTypes: {},
   };
   registerCatalogMutationBoundary(strapi);
+  collection.slug = '';
+  await assert.rejects(middleware({ uid: UIDS.collection, action: 'publish', params: { documentId: 'collection-a' } }, async () => {
+    assert.fail('native publication must not run without a slug');
+  }), (error: any) => {
+    assert.equal(error.details?.errors?.[0]?.reason, 'INCOMPLETE_PUBLICATION');
+    return true;
+  });
+  assert.equal(published, false);
+  assert.equal(reservations.length, 0);
+  assert.equal(writes, 0);
+  collection.slug = 'seasonal';
   await middleware({ uid: UIDS.collection, action: 'publish', params: { documentId: 'collection-a' } }, async () => {
     published = true;
     return { documentId: 'collection-a' };
