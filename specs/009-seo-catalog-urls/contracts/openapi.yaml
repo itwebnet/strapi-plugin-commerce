@@ -1,0 +1,120 @@
+openapi: 3.0.3
+info:
+  title: Commerce Feature 009 Catalog Slug Resolution
+  version: 1.0.0
+  description: >-
+    Additive slug lookup contract. Existing documentId operations in Feature 001,
+    Feature 003 and Feature 008 remain unchanged. Commerce resolves historical
+    published slugs directly to the current publicly available object. Frontend
+    consumers may issue a single HTTP 301 when the returned DTO slug differs
+    from the slug in the request path.
+servers:
+  - url: /api/commerce
+paths:
+  /catalog/categories/by-slug/{slug}:
+    get:
+      operationId: getCategoryBySlug
+      summary: Resolve a current or historical published category slug
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: Current public category, including its current slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+  /catalog/collections/by-slug/{slug}:
+    get:
+      operationId: getCollectionBySlug
+      summary: Resolve a current or historical published collection slug
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: Current public collection, including its current slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+  /catalog/brands/by-slug/{slug}:
+    get:
+      operationId: getBrandBySlug
+      summary: Resolve a current or historical published brand slug
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: Current public brand, including its current slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 255 }
+  responses:
+    NotFound:
+      description: No currently public object owns this current or historical slug.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [status, name, message]
+          properties:
+            status: { type: integer, example: 404 }
+            name: { type: string, example: NotFoundError }
+            message: { type: string }
+    Category:
+      type: object
+      required: [documentId, name, slug]
+      properties:
+        documentId: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        attributes: { type: object, additionalProperties: true }
+        media: { type: array, items: { type: object, additionalProperties: true } }
+    Collection:
+      type: object
+      required: [documentId, name, slug]
+      properties:
+        documentId: { type: string }
+        name: { type: string }
+        slug: { type: string }
+    Brand:
+      type: object
+      required: [documentId, name, slug, logo]
+      properties:
+        documentId: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        logo: { type: object, nullable: true, additionalProperties: true }
+        description: { type: string, nullable: true }
+    CategoryResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Category' }
+    CollectionResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Collection' }
+    BrandResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Brand' }
