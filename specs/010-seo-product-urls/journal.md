@@ -34,5 +34,7 @@
 ### Validation and delivery
 
 - SPECIFY quality review: sections and scope complete; checklist intentionally has unresolved items pending CLARIFY.
-- Document-only checks, commit SHA, push SHA, and final worktree state: to be recorded after execution.
+- Document-only checks: `git diff --cached --check` passed; `.specify/feature.json` parsed as valid JSON and pointed to `specs/010-seo-product-urls`.
+- No tests, Docker, database, BUILD, DEPLOY, or runtime checks were run, as required by the stage boundary.
+- Initial SPECIFY delivery commit `f482b0f5b15891c635ebaae5e9cd41be438033cc` was pushed to `origin/feature/010-seo-product-urls`; this journal update is also delivered on that branch.
 - Stop after delivery for independent Architect review and Owner approval.
