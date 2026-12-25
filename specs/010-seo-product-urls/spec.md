@@ -70,7 +70,7 @@ An existing Commerce catalog gains Product slugs without changing Product identi
 ### Functional Requirements
 
 - **FR-001**: Commerce MUST provide each Product with a human-readable slug for public product addressing.
-- **FR-002**: Commerce MUST form a missing Product slug from the Product name during the existing Product save lifecycle when the name supports slug creation. Authorized administrators MUST be able to edit a Product slug.
+- **FR-002**: Commerce MUST form a missing Product slug from the Product name during the existing Product save lifecycle when the name supports slug creation, using the native Strapi UID mechanism targeting `name`, as required by the Owner and established in Feature 009. Authorized administrators MUST be able to edit a Product slug.
 - **FR-003**: Changing a Product name MUST NOT silently change an already established slug unless the administrator explicitly changes the slug.
 - **FR-004**: Product slug values MUST be unique according to a Product-specific uniqueness policy. The policy's scope, equivalence rules, and treatment of draft and published versions are **[NEEDS CLARIFICATION: define Product slug uniqueness scope, normalization/case equivalence, and whether draft and published versions of different Products both reserve values]**.
 - **FR-005**: Public Commerce MUST allow an eligible published Product to be retrieved by slug and expose its current canonical slug to the consumer.
