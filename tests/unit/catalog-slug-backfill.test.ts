@@ -247,3 +247,22 @@ test('reservation failure rolls back physical slug updates and leaves the comple
   assert.equal(rows['plugin::commerce.category'][0].slug, null);
   assert.equal(state.marker, false);
 });
+
+for (const invalid of [{ name: ' ', slug: null }, { name: 'Invalid', slug: 'invalid slug' }]) {
+  test(`Product backfill rejects invalid published slug ${String(invalid.slug)} and rolls back`, async () => {
+    const { strapi, rows, state, savedReservations } = makeStrapi({
+      'plugin::commerce.product': [
+        { id: 10, documentId: 'prod-a', name: 'Rain Coat', slug: null, publishedAt: 'now' },
+        { id: 11, documentId: 'prod-b', ...invalid, publishedAt: 'now' },
+      ],
+    }, [{ entityType: 'category', slugKey: 'old-category', ownerDocumentId: 'cat' }], true);
+    const before = structuredClone(rows);
+    const beforeReservations = structuredClone(savedReservations);
+    await assert.rejects(backfill.backfillProductSlugs(strapi), /Published Product row 11 requires a valid catalog slug/);
+    assert.deepEqual(rows, before);
+    assert.deepEqual(savedReservations, beforeReservations);
+    assert.equal(state.marker, true);
+    assert.equal(state.productMarker, false);
+    assert.ok(state.updates.length > 0);
+  });
+}
