@@ -53,8 +53,8 @@ Test exact route/DTO shapes from [contracts/openapi.yaml](contracts/openapi.yaml
 - Collection list adds slug. Collection documentId detail and slug detail both retain `documentId`, `name`, `products`, and the existing `meta`; Product and Variant eligibility, media filtering, Brand embedding and pagination remain the Feature 001/003/008 behavior.
 - Brand list/detail and Product Brand DTO remain unchanged.
 - Each current and historical slug lookup uses the same public projection as its documentId detail operation while holding one shared catalog read lock for reservation lookup and entity resolution.
-- Upper/lowercase valid UID routes resolve under the Feature 008 normalizer; response `data.slug` supplies exact current case. UID-invalid or overlong path values return generic 400. Valid unknown, draft-only, unpublished, deleted or ineligible values return the same generic 404. DB/lock failures return generic 503. Existing query parameter rules remain type-specific.
-- Compare path slug to returned current `data.slug`; consuming frontend performs one direct 301. Commerce does not issue redirects, and no slug chains/cycles are stored.
+- Upper/lowercase valid UID routes resolve under the Feature 008 normalizer; response `data.category.slug` for Category, `data.slug` for Collection and Brand supplies exact current case. UID-invalid or overlong path values return generic 400. Valid unknown, draft-only, unpublished, deleted or ineligible values return the same generic 404. DB/lock failures return generic 503. Existing query parameter rules remain type-specific.
+- Compare path slug to returned current `data.category.slug` for Category, `data.slug` for Collection and Brand; consuming frontend performs one direct 301. Commerce does not issue redirects, and no slug chains/cycles are stored.
 
 ## Evidence to retain
 
