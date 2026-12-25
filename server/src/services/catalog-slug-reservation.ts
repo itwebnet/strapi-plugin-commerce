@@ -141,10 +141,11 @@ export async function allocateGeneratedCatalogSlug(strapi: any, entityType: Slug
 }
 
 export async function prepareCatalogSlugInput(strapi: any, uid: string, documentId: string | undefined,
-  data: Record<string, any>): Promise<void> {
+  data: Record<string, any>, clone = false): Promise<void> {
   const entityType = slugEntityType(uid);
   if (!entityType) return;
   const current = documentId ? await strapi.documents(uid).findOne({ documentId, status: 'draft', fields: ['documentId', 'name', 'slug'] }) : undefined;
+  const ownerDocumentId = clone ? undefined : documentId;
   const hasInput = Object.hasOwn(data, 'slug') && data.slug !== undefined;
   const supplied = Object.hasOwn(data, 'slug') && data.slug !== undefined && data.slug !== null && data.slug !== '';
   if (!supplied && typeof current?.slug === 'string' && current.slug &&
@@ -156,13 +157,13 @@ export async function prepareCatalogSlugInput(strapi: any, uid: string, document
         contentTypeUID: uid, field: 'slug', data: { name },
       });
       if (typeof generated === 'string' && generated) {
-        data.slug = await allocateGeneratedCatalogSlug(strapi, entityType, generated, documentId);
+        data.slug = await allocateGeneratedCatalogSlug(strapi, entityType, generated, ownerDocumentId);
       }
     }
     if (!data.slug && hasInput) data.slug = null;
   }
   const value = supplied ? data.slug : current?.slug ?? data.slug;
-  await assertCatalogSlugAvailable(strapi, entityType, value, documentId);
+  await assertCatalogSlugAvailable(strapi, entityType, value, ownerDocumentId);
 }
 
 export const slugReservationModel = {
