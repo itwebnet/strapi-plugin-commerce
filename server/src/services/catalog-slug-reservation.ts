@@ -178,7 +178,7 @@ export const slugReservationModel = {
   },
   indexes: [{
     name: 'commerce_slug_reservations_type_key_unique',
-    columns: ['entityType', 'slugKey'],
+    columns: ['entity_type', 'slug_key'],
     type: 'unique',
   }],
 } as const;
