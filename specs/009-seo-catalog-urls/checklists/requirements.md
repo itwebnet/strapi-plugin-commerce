@@ -27,9 +27,15 @@
 - [x] User stories cover the primary administrator, existing-catalog, and public-consumer flows.
 - [x] Success criteria correspond to the stated functional requirements.
 - [x] Technical decisions explicitly deferred to PLAN are identified.
+- [x] Current, historical, draft-only, unpublished, and permanently deleted slug states are distinguished with explicit availability and reservation outcomes.
+- [x] Historical slug resolution and the consuming frontend's HTTP 301 responsibility are defined without selecting an API route or implementation mechanism.
+- [x] Published slug reservations are explicitly indefinite, with no expiry or manual release operation.
+- [x] Publication atomicity, direct resolution without redirect chains or cycles, and failure outcomes are stated.
+- [x] Existing-catalog backfill defines which published slugs are reserved initially and excludes invented history.
 
 ## Notes
 
 - Native Strapi UID behavior is an explicit approved technical constraint. PLAN must investigate Strapi 5.67.0 and existing Brand guarantees without changing this constraint silently.
 - Migration mechanism, safe schema/backfill order, supported source states, and API route shapes are intentionally not selected at SPECIFY.
 - This checklist validates requirements quality; it is not implementation or runtime validation evidence.
+- User-provided clarification decisions are represented in the spec; the permanent deletion rule distinguishes irreversible deletion from reversible unpublication.
