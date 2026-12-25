@@ -73,3 +73,7 @@ Owner approved SPECIFY at `a6f8754e4501eebf911d4855ef44b56e43b772bc` and authori
 - Persistent-data backfill is required. No migration or source change was performed. No tests or runtime checks were run.
 - Document-only checks passed: `git diff --check`; OpenAPI parsed with PyYAML as OpenAPI 3.0.3 and contained `/products/by-slug/{slug}`; referenced Feature 001/007/008/009 contract and operations files exist.
 - Applicable standards revision is pinned in the plan. Required next process gate is Architect review and Owner approval of PLAN. Do not proceed to TASKS.
+
+## Architect PLAN correction — 2026-12-25
+
+Owner authorized correction of closed existing Product OpenAPI schemas. PLAN now requires synchronization during IMPLEMENT of Features 001, 008, 009 and inspection of other Product-returning contracts, retaining existing fields and strict schema validation. Correction commit `ffc70e6533f3d910549748081b89e4d438274051`. No implementation or runtime changes. PLAN approval pending.
