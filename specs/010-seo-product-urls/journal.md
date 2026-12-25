@@ -77,3 +77,20 @@ Owner approved SPECIFY at `a6f8754e4501eebf911d4855ef44b56e43b772bc` and authori
 ## Architect PLAN correction — 2026-12-25
 
 Owner authorized correction of closed existing Product OpenAPI schemas. PLAN now requires synchronization during IMPLEMENT of Features 001, 008, 009 and inspection of other Product-returning contracts, retaining existing fields and strict schema validation. Correction commit `ffc70e6533f3d910549748081b89e4d438274051`. No implementation or runtime changes. PLAN approval pending.
+
+## 2026-12-25 — TASKS
+
+### Authority and baseline
+
+- Owner handoff authorizes TASKS only; IMPLEMENT and VALIDATE are not authorized. The handoff states that PLAN is approved and TASKS is authorized at baseline `85e612bc3e183a4d89bc98d53202a09d8984a097`.
+- Confirmed repository `itwebnet/strapi-plugin-commerce`, branch `feature/010-seo-product-urls`, local HEAD and `origin/feature/010-seo-product-urls` SHA all equal the handoff baseline. Worktree was clean before TASKS edits.
+- Read current root `AGENTS.md`, `.specify/memory/constitution.md`, Feature 010 approved design artifacts, and the directly relevant Feature 009 plan/tasks/contracts. Ran `.specify/scripts/bash/setup-tasks.sh --json` and used its Feature directory and required task template. `.specify/extensions.yml` is absent; no TASKS hooks are registered.
+- The `spec.md` header still says `CLARIFY — ... awaiting stage approval`, while the handoff explicitly confirms approved PLAN and authorized TASKS. This stale stage label was left untouched because the authorized change set is limited to `tasks.md` and this journal; this entry records the handoff's stage authority.
+
+### TASKS outcome
+
+- Added `tasks.md` with 24 sequential tasks: two foundational tasks; US3 retained-catalog upgrade (T003–T008); US1 slug lifecycle (T009–T014); US2 public lookup and contracts (T015–T021); and cross-cutting traceability and evidence (T022–T024).
+- Kept story IDs from `spec.md` and ordered the story phases by the approved plan's dependency chain: backfill, write lifecycle, public resolution. Tasks trace to FR-001–FR-013 and SC-001–SC-007.
+- Explicitly separated Codex isolated unit and permitted source/type checks from Architect static review and Owner-run dynamic acceptance. Owner procedures remain preparation only; no dynamic check is marked executed. Feature 009 release gate #4 remains open.
+- Changes are limited to `tasks.md` and this journal. No source, schema, dependency, contract, quickstart, runtime, or test files were changed; no tests, Docker, Strapi, database, or migration commands were run.
+- Document-only validation performed: task checklist/ID/story-label/path format and requirement traceability review; full diff review; `git diff --check`. Delivery commit, local/remote SHA, and final worktree state are recorded below after commit and push.
