@@ -57,7 +57,7 @@ For retained catalogs, preserve Feature 009 marker `catalog-slug-backfill-v1`. A
 - Add required `slug` to the Product DTO for direct Product list/detail and all existing public projections that return Products, including category, collection, and brand Product results. Existing Product fields and nested Category/Brand shapes stay as currently contracted.
 - Slugs use the Feature 009 validity and equivalence rules: 1–255 characters; published path syntax `^[A-Za-z0-9._~-]{1,255}$`; normalized equality uses the existing NFKC/trim/lowercase normalizer. Product uniqueness is global across Product owners, independent of category; the same logical document's versions are exempt.
 - The slug detail route accepts no query parameters. Malformed path values return the established generic 400; unknown, draft-only, unpublished, deleted, or publicly ineligible Products return the generic 404; catalog read/transaction failures return the generic 503.
-- The OpenAPI artifact defines the additive Product DTO, the existing `/products` and `/products/{documentId}` responses with that DTO, and the new by-slug response. It does not redefine outer Category, Collection, or Brand DTOs.
+- The OpenAPI artifact defines the additive Product DTO, the existing `/products` and `/products/{documentId}` responses with that DTO, and the new by-slug response. It does not redefine outer Category, Collection, or Brand DTOs. During IMPLEMENT, synchronize the effective existing closed Product schemas in Feature 001 (`Product`), Feature 008 (`ProductWithBrand`), and Feature 009 (`ProductWithCatalogSlug`) with the additive required Product `slug` and the already-established nested Category slug contract. Inspect all other Product-returning contract references (including Feature 003 collection results) and synchronize any closed Product schema that would reject the actual additive DTO. Preserve existing non-slug fields, media constraints, routes, pagination and eligibility; do not relax `additionalProperties: false` to hide incompatibility.
 
 ## Migration and Compatibility Plan
 
@@ -88,7 +88,7 @@ Applicable approved revision: local `../engineering-standards` checkout commit `
 - Reuse existing slug reservation and mutation tests; add Product-specific cases only where current tests do not prove Product type mapping, Product owner scope, same-document D&P exemption, generated UID, stable rename, manual collision rejection, and clone ownership.
 - Add Product publication tests for draft-only non-reservation, old/new permanent reservation on successful explicit Product publication, transaction rollback if Product reservation fails, unpublish/delete 404 semantics, and same-owner historical slug reuse. Include Product's existing explicit publication and Product/Variant lifecycle boundary.
 - Add backfill unit cases for Feature 009 marker already true with Product marker absent; Product-only work without changing Category/Collection/Brand rows/reservations; clean/no-marker ordering; deterministic Product suffixes and same-document versions; incomplete drafts; published-only Product reservation; atomic rollback/retry; and Product marker idempotence.
-- Add public projection/controller/route contract cases for current and historical Product slug resolution to the same canonical DTO, exact `data.slug`, Product/Variant eligibility and generic 400/404/503 behavior. Verify existing documentId and list DTOs are additive and route schema matches OpenAPI.
+- Add public projection/controller/route contract cases for current and historical Product slug resolution to the same canonical DTO, exact `data.slug`, Product/Variant eligibility and generic 400/404/503 behavior. Verify existing documentId and list DTOs are additive and route schema matches OpenAPI, including all nested Product-returning routes and synchronized closed schemas.
 - Permitted commands at IMPLEMENT: `npm run unit:compile`, targeted `node --test` for affected isolated unit files, and `npm run typecheck`. Inspect exact commands before use. Do not run aggregate suites that invoke integration/runtime behavior.
 
 ### Owner after Architect static approval
@@ -133,6 +133,9 @@ tests/unit/catalog-slug-backfill.test.ts
 tests/unit/catalog-slug-mutation.test.ts
 tests/unit/public-catalog.test.ts
 specs/010-seo-product-urls/contracts/openapi.yaml
+specs/001-commerce-catalog/contracts/openapi.yaml
+specs/008-commerce-brands/contracts/openapi.yaml
+specs/009-seo-catalog-urls/contracts/openapi.yaml
 ```
 
 No source or test files are changed in PLAN. `tasks.md` belongs to the later, not-yet-authorized TASKS stage.
