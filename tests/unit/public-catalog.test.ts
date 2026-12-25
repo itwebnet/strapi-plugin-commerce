@@ -44,16 +44,16 @@ test('invalid category or missing complete variant hides the product', () => {
 });
 
 test('public tree follows parent snapshots and stable sibling ordering, while hidden ancestors hide descendants', () => {
-  const parent = { documentId: 'parent', name: 'Parent', parentDocumentId: null, sortOrder: 0, attributes: {}, publishedAt: 'now' };
-  const child = { documentId: 'child', name: 'Child', parentDocumentId: 'parent', sortOrder: 0, attributes: {}, publishedAt: 'now' };
-  const other = { documentId: 'other', name: 'Other', parentDocumentId: null, sortOrder: 0, attributes: {}, publishedAt: 'now' };
+  const parent = { documentId: 'parent', name: 'Parent', slug: 'parent', parentDocumentId: null, sortOrder: 0, attributes: {}, publishedAt: 'now' };
+  const child = { documentId: 'child', name: 'Child', slug: 'child', parentDocumentId: 'parent', sortOrder: 0, attributes: {}, publishedAt: 'now' };
+  const other = { documentId: 'other', name: 'Other', slug: 'other', parentDocumentId: null, sortOrder: 0, attributes: {}, publishedAt: 'now' };
   const all = new Map([parent, child, other].map((row) => [row.documentId, row]));
   assert.equal(eligibleCategoryChain(child, all, definitions), true);
   assert.equal(eligibleCategoryChain(child, new Map([[child.documentId, child]]), definitions), false);
   const tree = projectCategoryTree([other, child, parent]);
   assert.deepEqual(tree.map((node) => node.category.documentId), ['other', 'parent']);
   assert.deepEqual(tree[1].children.map((node: any) => node.category.documentId), ['child']);
-  assert.deepEqual(Object.keys(tree[1].category).sort(), ['attributes', 'documentId', 'media', 'name']);
+  assert.deepEqual(Object.keys(tree[1].category).sort(), ['attributes', 'documentId', 'media', 'name', 'slug']);
 });
 
 test('new category reads return nested/detail/direct products and apply ancestor filtering before pagination', async () => {
@@ -70,7 +70,7 @@ test('new category reads return nested/detail/direct products and apply ancestor
     [UIDS.category]: [parent, child, sibling],
     [UIDS.product]: [p1, p2],
     [UIDS.variant]: [variant1, variant2],
-    [UIDS.collection]: [{ documentId: 'featured', name: 'Featured', publishedAt: 'now' }],
+    [UIDS.collection]: [{ documentId: 'featured', name: 'Featured', slug: 'featured', publishedAt: 'now' }],
   };
   const strapi: any = {
     db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx: {
@@ -86,11 +86,12 @@ test('new category reads return nested/detail/direct products and apply ancestor
   assert.deepEqual(tree.data[0].children.map((node: any) => node.category.documentId), ['child', 'sibling']);
   const detail = await readPublicCatalog(strapi, 'category', { documentId: 'parent' });
   assert.deepEqual(detail.children.map((category: any) => category.documentId), ['child', 'sibling']);
-  assert.deepEqual(Object.keys(detail.category).sort(), ['attributes', 'documentId', 'media', 'name']);
+  assert.deepEqual(Object.keys(detail.category).sort(), ['attributes', 'documentId', 'media', 'name', 'slug']);
   const directPage = await readPublicCatalog(strapi, 'categoryProducts', { documentId: 'child', limit: 1, offset: 1 });
   assert.deepEqual(directPage.data.map((product: any) => product.documentId), ['p2']);
   assert.equal(directPage.meta.hasMore, false);
   const collectionPage = await readPublicCatalog(strapi, 'collection', { documentId: 'featured', limit: 1, offset: 0 });
+  assert.equal(collectionPage.data.slug, 'featured');
   assert.deepEqual(collectionPage.data.products.map((product: any) => product.documentId), ['p1']);
   assert.equal(collectionPage.meta.hasMore, true);
 
@@ -108,6 +109,64 @@ test('new category reads return nested/detail/direct products and apply ancestor
   const hiddenCollectionPage = await readPublicCatalog(strapi, 'collection', { documentId: 'featured', limit: 1, offset: 0 });
   assert.deepEqual(hiddenCollectionPage.data.products, []);
   assert.equal(hiddenCollectionPage.meta.hasMore, false);
+});
+
+test('historical Brand slug resolves the current public projection under the same read transaction', async () => {
+  let transactionCount = 0;
+  let lockCount = 0;
+  let reservationLookupCount = 0;
+  let lookupOwner: any = { ownerDocumentId: 'brand-a' };
+  const trx = { raw: async (sql: string) => {
+    if (sql.startsWith('SHOW')) return { rows: [{ transaction_isolation: 'read committed' }] };
+    if (sql.includes('pg_advisory_xact_lock')) lockCount += 1;
+    return undefined;
+  } };
+  const strapi: any = {
+    db: {
+      inTransaction: () => false,
+      transaction: async (callback: any) => { transactionCount += 1; return callback({ trx }); },
+      savepoint: async (callback: any) => callback(),
+      query: () => ({ findOne: async ({ where }: any) => {
+        reservationLookupCount += 1;
+        assert.deepEqual(where, { entityType: 'brand', slugKey: 'old-name' });
+        return lookupOwner;
+      } }),
+    },
+    documents: (uid: string) => ({ findMany: async ({ status }: any) => uid === UIDS.brand && status === 'published'
+      ? [{ documentId: 'brand-a', name: 'Current Name', slug: 'current-name', publishedAt: 'now' }] : [] }),
+    contentTypes: { [UIDS.brand]: UIDS.brand },
+    config: { get: () => ({ provider: 'local' }) },
+    plugin: () => ({ provider: { isPrivate: () => false } }),
+    contentAPI: { sanitize: { output: async (row: any) => row } },
+  };
+  const dto = await readPublicCatalog(strapi, 'brandBySlug', { slug: 'OLD-NAME' });
+  assert.equal(dto.slug, 'current-name');
+  assert.equal(dto.name, 'Current Name');
+  assert.equal(reservationLookupCount, 1);
+  assert.equal(transactionCount, 2);
+  assert.equal(lockCount, 1);
+  lookupOwner = undefined;
+  assert.equal(await readPublicCatalog(strapi, 'brandBySlug', { slug: 'old-name' }), undefined);
+  const controller = catalogController({ strapi });
+  const missing: any = { params: { slug: 'old-name' }, query: {} };
+  await (controller as any).getBrandBySlug(missing);
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error.name, 'NotFoundError');
+});
+
+test('slug controllers reject malformed path segments with the contract generic 400', async () => {
+  const controllers = catalogController({ strapi: {} });
+  for (const action of ['getCategoryBySlug', 'getCollectionBySlug', 'getBrandBySlug']) {
+    const ctx: any = { params: { slug: 'bad slug' }, query: {}, status: 200, body: undefined };
+    await (controllers as any)[action](ctx);
+    assert.equal(ctx.status, 400);
+    assert.equal(ctx.body.error.name, 'BadRequestError');
+  }
+  const unavailable = catalogController({ strapi: { db: { inTransaction: () => { throw new Error('private db detail'); } } } });
+  const failed: any = { params: { slug: 'valid-slug' }, query: {} };
+  await (unavailable as any).getBrandBySlug(failed);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.body.error.message, 'Catalog is unavailable.');
 });
 
 test('configured lists affect public eligibility without exposing definition metadata', () => {
@@ -181,7 +240,7 @@ test('public reads use root published queries and actual physical parent links, 
 
 test('public eligibility scans beyond the Document Service default page without an arbitrary catalog cap', async () => {
   const categories = Array.from({ length: 205 }, (_, i) => ({ documentId: `cat-${String(i).padStart(3, '0')}`,
-    id: i + 1, name: `Category ${i}`, attributes: {}, publishedAt: 'now' }));
+    id: i + 1, name: `Category ${i}`, slug: `category-${i}`, attributes: {}, publishedAt: 'now' }));
   let categoryReads = 0;
   const strapi: any = {
     db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx: {

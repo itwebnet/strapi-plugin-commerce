@@ -14,6 +14,7 @@ import { canonicalMembershipIds, collectionIdsFromRelation, discardCallerMembers
 import { withCatalogTransaction } from './catalog-transaction';
 import { assertNativeCategoryPlacementAccess } from './category-tree-admin';
 import { applyBrandLifecycle, captureBrandLifecycle, isBrandMode, savedBrandDraft, type CapturedBrandLifecycle } from './brand-service';
+import { assertCatalogSlugAvailable, CatalogSlugReservationConflict, prepareCatalogSlugInput, reserveCatalogSlug, slugEntityType } from './catalog-slug-reservation';
 
 type StrapiLike = {
   documents: ((uid: string) => any) & { use: (middleware: (context: any, next: () => Promise<any>) => Promise<any>) => void };
@@ -46,6 +47,16 @@ async function sequential<T, R>(items: readonly T[], callback: (item: T) => Prom
   const result: R[] = [];
   for (const item of items) result.push(await callback(item));
   return result;
+}
+
+async function guardSlugOperation(strapi: StrapiLike, operation: () => Promise<void>): Promise<void> {
+  try { await operation(); }
+  catch (error) {
+    if (error instanceof CatalogSlugReservationConflict) {
+      throw await createHostValidationError(strapi.dirs.app.root, [issue('slug', 'Catalog slug is already in use.', 'SLUG_CONFLICT')]);
+    }
+    throw error;
+  }
 }
 
 function referencedErrors(errors: CatalogErrorItem[], uid: string, row: any, field = 'attributes'): CatalogErrorItem[] {
@@ -843,16 +854,28 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
       if (context.action === 'update' && context.params.status === 'published') {
         throw await createHostValidationError(strapi.dirs.app.root, [issue('status', 'Use the authorized native Publish action.', 'EXPLICIT_PUBLICATION_REQUIRED')]);
       }
+      if (context.action === 'create' && context.params.status === 'published') {
+        throw await createHostValidationError(strapi.dirs.app.root, [issue('status', 'Create drafts first, then use an authorized Publish action.', 'EXPLICIT_PUBLICATION_REQUIRED')]);
+      }
       if (context.action === 'create' || context.action === 'update') {
         context.params.data ??= {};
+        await guardSlugOperation(strapi, () => prepareCatalogSlugInput(strapi, context.uid, context.params.documentId, context.params.data));
         await validateRecord(strapi, context.uid, context.params.documentId, context.params.data, context.params.status);
       }
       if (context.action === 'clone') {
         context.params.data ??= {};
+        await guardSlugOperation(strapi, () => prepareCatalogSlugInput(strapi, context.uid, context.params.documentId, context.params.data));
         await validateRecord(strapi, context.uid, context.params.documentId, context.params.data, 'draft', true);
       }
       if (context.action === 'publish') {
-        for (const documentId of ids) await validateRecord(strapi, context.uid, documentId, {}, 'published');
+        for (const documentId of ids) {
+          await validateRecord(strapi, context.uid, documentId, {}, 'published');
+          const entityType = slugEntityType(context.uid);
+          if (entityType) {
+            const draft = await strapi.documents(context.uid).findOne({ documentId, status: 'draft', fields: ['slug'] });
+            await guardSlugOperation(strapi, () => assertCatalogSlugAvailable(strapi, entityType, draft?.slug, documentId));
+          }
+        }
       }
       if (context.action === 'delete') {
         for (const documentId of ids) await validateDelete(strapi, context.uid, documentId, ids);
@@ -896,9 +919,27 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
         delete context.params.data?.brandDocumentId;
       }
 
+      const previousPublishedSlugs = context.action === 'publish' && slugEntityType(context.uid)
+        ? await sequential(ids, async (documentId: string) => {
+            const previous = await strapi.documents(context.uid).findOne({ documentId, status: 'published', fields: ['slug'] });
+            return { documentId, slug: previous?.slug };
+          })
+        : [];
+
       const before = await readGraph(strapi);
       const result = await next();
       const resultId = result?.documentId;
+      if (context.action === 'publish' && slugEntityType(context.uid)) {
+        const entityType = slugEntityType(context.uid)!;
+        for (const documentId of ids) {
+          const published = await strapi.documents(context.uid).findOne({ documentId, status: 'published', fields: ['slug'] });
+          for (const slug of [previousPublishedSlugs.find((item: any) => item.documentId === documentId)?.slug, published?.slug]) {
+            if (typeof slug === 'string' && slug) {
+              await guardSlugOperation(strapi, () => reserveCatalogSlug(strapi, entityType, slug, documentId));
+            }
+          }
+        }
+      }
       if (context.uid === UIDS.product && ['create', 'update', 'clone'].includes(context.action)) {
         const membershipId = resultId ?? context.params.documentId;
         if (typeof membershipId !== 'string') throw await createHostValidationError(strapi.dirs.app.root, [issue('collections', 'Native Product write did not return a logical identity.', 'RELATIONSHIP_CONFLICT')]);
@@ -927,7 +968,10 @@ export function registerCatalogMutationBoundary(strapi: StrapiLike): void {
           throw await createHostValidationError(strapi.dirs.app.root, [issue('brand', 'Product publication did not preserve the saved Brand association.', 'RELATIONSHIP_CONFLICT')]);
         }
       }
-      if (context.action === 'clone' && resultId) await validateRecord(strapi, context.uid, resultId, {}, 'draft');
+      if (context.action === 'clone' && resultId) {
+        await guardSlugOperation(strapi, () => prepareCatalogSlugInput(strapi, context.uid, resultId, {}));
+        await validateRecord(strapi, context.uid, resultId, {}, 'draft');
+      }
       const postIds = [resultId ?? context.params.documentId].filter((id): id is string => typeof id === 'string');
       if (context.action === 'create' || context.action === 'update' || context.action === 'publish' || context.action === 'unpublish' ||
         context.action === 'discardDraft' || context.action === 'clone' || context.action === 'delete') {

@@ -5,6 +5,7 @@ import { withReadLock } from './catalog-transaction';
 import { validateMembershipSnapshot } from './collection-service';
 import { classifyMediaMime, type CatalogMediaKind } from './catalog-integrity';
 import { orderCategorySiblings, type CategoryHierarchySnapshot } from './category-service';
+import { findCatalogSlugOwner } from './catalog-slug-reservation';
 
 export type PublicMediaSource = { id?: number; mime?: string; url?: string; provider?: string; isUrlSigned?: boolean;
   alternativeText?: string | null; caption?: string | null; width?: number | null; height?: number | null };
@@ -14,7 +15,7 @@ export type PublicMediaPolicy = { configuredProvider?: unknown; providerIsPrivat
 export type PublicVariantSource = { documentId: string; sku: string; attributes?: unknown; priceAmount: string; currency: string; stock: number; media?: PublicMediaSource[]; product?: PublicProductSource };
 export type PublicBrandSource = { documentId: string; name: string; slug: string; logo?: PublicMediaSource | null; description?: string | null };
 export type PublicProductSource = { documentId: string; name: string; attributes?: unknown; media?: PublicMediaSource[]; category?: PublicCategorySource; variants?: PublicVariantSource[]; brand?: PublicBrandSource; brandDocumentId?: unknown };
-export type PublicCategorySource = CategoryHierarchySnapshot & { name: string; attributes?: unknown; media?: PublicMediaSource[]; id?: number };
+export type PublicCategorySource = CategoryHierarchySnapshot & { name: string; slug: string; attributes?: unknown; media?: PublicMediaSource[]; id?: number };
 
 /** Local Upload URLs are public only when both the configured and stored provider are local and the native provider is not private. */
 export function projectPublicMedia(files: unknown, policy?: PublicMediaPolicy,
@@ -79,7 +80,7 @@ export function projectVariant(variant: PublicVariantSource, mediaPolicy?: Publi
 }
 
 export function projectCategory(category: PublicCategorySource, mediaPolicy?: PublicMediaPolicy): Record<string, unknown> {
-  return { documentId: category.documentId, name: category.name, attributes: category.attributes ?? {},
+  return { documentId: category.documentId, name: category.name, slug: category.slug, attributes: category.attributes ?? {},
     media: projectPublicMedia(category.media, mediaPolicy, ['image']) };
 }
 
@@ -124,16 +125,23 @@ async function findAll(strapi: any, uid: string, params: Record<string, unknown>
   return strapi.documents(uid).findMany(params);
 }
 
-export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categoriesTree' | 'category' | 'categoryProducts' | 'products' | 'product' | 'collections' | 'collection' | 'brands' | 'brand' | 'brandProducts', args: { documentId?: string; limit?: number; offset?: number }): Promise<any> {
+export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categoriesTree' | 'category' | 'categoryProducts' | 'products' | 'product' | 'collections' | 'collection' | 'brands' | 'brand' | 'brandProducts' | 'categoryBySlug' | 'collectionBySlug' | 'brandBySlug', args: { documentId?: string; slug?: string; limit?: number; offset?: number }): Promise<any> {
   return withReadLock(strapi, async () => {
+    const slugLookup = kind === 'categoryBySlug' ? 'category' : kind === 'collectionBySlug' ? 'collection' : kind === 'brandBySlug' ? 'brand' : undefined;
+    if (slugLookup) {
+      const owner = await findCatalogSlugOwner(strapi, slugLookup, args.slug ?? '');
+      if (!owner) return undefined;
+      kind = slugLookup;
+      args = { ...args, documentId: owner };
+    }
     if (kind === 'collections') {
       const raw = await findAll(strapi, UIDS.collection, { status: 'published' });
-      const collections: Array<{ documentId: string; name: string }> = [];
+      const collections: Array<{ documentId: string; name: string; slug: string }> = [];
       for (const row of raw) {
         if (!row.publishedAt || !row.documentId) continue;
         const sanitized = await strapi.contentAPI.sanitize.output(row, strapi.contentTypes[UIDS.collection], { auth: null });
-        if (sanitized.documentId === row.documentId && typeof sanitized.name === 'string' && sanitized.name.trim()) {
-          collections.push({ documentId: sanitized.documentId, name: sanitized.name });
+        if (sanitized.documentId === row.documentId && typeof sanitized.name === 'string' && sanitized.name.trim() && typeof sanitized.slug === 'string' && sanitized.slug.trim()) {
+          collections.push({ documentId: sanitized.documentId, name: sanitized.name, slug: sanitized.slug });
         }
       }
       return paginate(collections.sort((a, b) => a.documentId.localeCompare(b.documentId)), args.limit ?? 25, args.offset ?? 0);
@@ -171,7 +179,7 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
     for (const raw of rawCategories) {
       if (!raw.publishedAt || raw.id == null) continue;
       const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.category], { auth: null });
-      if (sanitized.documentId === raw.documentId && typeof sanitized.documentId === 'string') {
+      if (sanitized.documentId === raw.documentId && typeof sanitized.documentId === 'string' && typeof sanitized.slug === 'string' && sanitized.slug.trim()) {
         categories.set(raw.id, { ...sanitized, id: raw.id, parentDocumentId: raw.parentDocumentId ?? null,
           sortOrder: raw.sortOrder ?? 0, publishedAt: raw.publishedAt });
       }
@@ -196,12 +204,12 @@ export async function readPublicCatalog(strapi: any, kind: 'categories' | 'categ
       return paginate(data, args.limit ?? 25, args.offset ?? 0);
     }
     const rawCollections = kind === 'collection' ? await findAll(strapi, UIDS.collection, { status: 'published' }) : [];
-    const collections = new Map<string, { documentId: string; name: string }>();
+    const collections = new Map<string, { documentId: string; name: string; slug: string }>();
     for (const raw of rawCollections) {
       if (!raw.publishedAt || !raw.documentId) continue;
       const sanitized = await strapi.contentAPI.sanitize.output(raw, strapi.contentTypes[UIDS.collection], { auth: null });
-      if (sanitized.documentId === raw.documentId && typeof sanitized.name === 'string' && sanitized.name.trim()) {
-        collections.set(sanitized.documentId, { documentId: sanitized.documentId, name: sanitized.name });
+      if (sanitized.documentId === raw.documentId && typeof sanitized.name === 'string' && sanitized.name.trim() && typeof sanitized.slug === 'string' && sanitized.slug.trim()) {
+        collections.set(sanitized.documentId, { documentId: sanitized.documentId, name: sanitized.name, slug: sanitized.slug });
       }
     }
     if (kind === 'collection' && !collections.has(args.documentId ?? '')) return undefined;

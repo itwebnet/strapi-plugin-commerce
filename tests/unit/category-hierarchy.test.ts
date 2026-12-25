@@ -27,8 +27,8 @@ test('legacy Category snapshots without hierarchy fields remain valid roots', ()
   ];
   assert.deepEqual(orderCategorySiblings(legacy, null).map((row) => row.documentId), ['legacy-a', 'legacy-b']);
   assert.equal(validateCategoryHierarchy(legacy, legacy[0]).length, 0);
-  const dto = projectCategory(legacy[0] as any) as any;
-  assert.deepEqual(Object.keys(dto).sort(), ['attributes', 'documentId', 'media', 'name']);
+  const dto = projectCategory({ ...legacy[0], slug: 'legacy-a' } as any) as any;
+  assert.deepEqual(Object.keys(dto).sort(), ['attributes', 'documentId', 'media', 'name', 'slug']);
   assert.equal('parentDocumentId' in dto, false);
   assert.equal('sortOrder' in dto, false);
 });
@@ -72,8 +72,8 @@ test('draft-only moves do not alter published placement and ancestor unpublish/r
   assert.equal(validateCategoryHierarchy(draft, draft[2]).length, 0);
   assert.equal(validateCategoryHierarchy(published, published[2], { requirePublishedAncestors: true }).length, 0);
   const projected = (parentPublished: boolean) => new Map([
-    ['old-parent', { documentId: 'old-parent', name: 'Old', attributes: {}, publishedAt: parentPublished ? 'now' : null }],
-    ['child', { documentId: 'child', name: 'Child', attributes: {}, parentDocumentId: 'old-parent', publishedAt: 'now' }],
+    ['old-parent', { documentId: 'old-parent', name: 'Old', slug: 'old', attributes: {}, publishedAt: parentPublished ? 'now' : null }],
+    ['child', { documentId: 'child', name: 'Child', slug: 'child', attributes: {}, parentDocumentId: 'old-parent', publishedAt: 'now' }],
   ]);
   const child = projected(false).get('child')!;
   assert.equal(eligibleCategoryChain(child, projected(false), definitions), false);

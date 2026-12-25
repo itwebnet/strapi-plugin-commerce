@@ -80,11 +80,13 @@ test('collection deletion cleans only its ID from draft and published Product sn
   assert.equal(fake.rows.get(1).name, originalDraft.name);
 });
 
-test('native Collection publication changes only Collection state and never writes Product snapshots', async () => {
+test('native Collection publication reserves its slug atomically and never writes Product snapshots', async () => {
   let published = false;
   let writes = 0;
+  let failReservation = false;
   let middleware: any;
-  const collection = { id: 8, documentId: 'collection-a', name: 'Seasonal', publishedAt: null };
+  const reservations: any[] = [];
+  const collection = { id: 8, documentId: 'collection-a', name: 'Seasonal', slug: 'seasonal', publishedAt: null };
   const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined };
   const documents: any = Object.assign((uid: string) => ({
     findMany: async (params: any) => uid === UIDS.collection ? (params.status === 'published' ? (published ? [{ ...collection, publishedAt: 'now' }] : []) : [collection]) : [],
@@ -92,7 +94,23 @@ test('native Collection publication changes only Collection state and never writ
       ? { ...collection, publishedAt: params.status === 'published' ? 'now' : null } : null,
   }), { use: (fn: any) => { middleware = fn; } });
   const strapi: any = {
-    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb(),
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => {
+      const beforePublished = published;
+      const beforeReservations = [...reservations];
+      try { return await cb(); } catch (error) {
+        published = beforePublished;
+        reservations.splice(0, reservations.length, ...beforeReservations);
+        throw error;
+      }
+    },
+      query: () => ({
+        findOne: async ({ where }: any) => reservations.find((row) => row.entityType === where.entityType && row.slugKey === where.slugKey),
+        create: async ({ data }: any) => {
+          writes += 1;
+          if (failReservation) throw new Error('reservation insert failed');
+          const row = { ...data }; reservations.push(row); return row;
+        },
+      }),
       queryBuilder: () => ({ update: () => { writes += 1; return { where: () => ({ execute: async () => undefined }) }; } }) },
     documents,
   };
@@ -102,7 +120,18 @@ test('native Collection publication changes only Collection state and never writ
     return { documentId: 'collection-a' };
   });
   assert.equal(published, true);
-  assert.equal(writes, 0);
+  assert.equal(writes, 1);
+  assert.deepEqual(reservations, [{ entityType: 'collection', slugKey: 'seasonal', ownerDocumentId: 'collection-a' }]);
+
+  published = false;
+  collection.slug = 'seasonal-new';
+  failReservation = true;
+  await assert.rejects(middleware({ uid: UIDS.collection, action: 'publish', params: { documentId: 'collection-a' } }, async () => {
+    published = true;
+    return { documentId: 'collection-a' };
+  }), /reservation insert failed/);
+  assert.equal(published, false);
+  assert.deepEqual(reservations, [{ entityType: 'collection', slugKey: 'seasonal', ownerDocumentId: 'collection-a' }]);
 });
 
 test('membership maintenance rejection propagates through the existing guarded savepoint', async () => {

@@ -1,4 +1,5 @@
 import { readPublicCatalog } from '../services/public-catalog';
+import { isValidCatalogSlug } from '../services/catalog-slug-reservation';
 
 class InvalidQuery extends Error {}
 
@@ -39,6 +40,15 @@ export default ({ strapi }: { strapi: any }) => ({
       ctx.body = { data };
     } catch { publicError(ctx, 503, 'Catalog is unavailable.'); }
   },
+  async getCategoryBySlug(ctx: any) {
+    if (Object.keys(ctx.query).length) return publicError(ctx, 400, 'Query parameters are not supported.');
+    if (!isValidCatalogSlug(ctx.params.slug)) return publicError(ctx, 400, 'Invalid catalog slug.');
+    try {
+      const data = await readPublicCatalog(strapi, 'categoryBySlug', { slug: ctx.params.slug });
+      if (!data) return publicError(ctx, 404, 'Catalog item not found');
+      ctx.body = { data };
+    } catch { publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
   async listCategoryProducts(ctx: any) {
     try {
       const page = await readPublicCatalog(strapi, 'categoryProducts', { ...parsePage(ctx.query), documentId: ctx.params.documentId });
@@ -57,6 +67,14 @@ export default ({ strapi }: { strapi: any }) => ({
       ctx.body = page;
     } catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
   },
+  async getCollectionBySlug(ctx: any) {
+    if (!isValidCatalogSlug(ctx.params.slug)) return publicError(ctx, 400, 'Invalid catalog slug.');
+    try {
+      const page = await readPublicCatalog(strapi, 'collectionBySlug', { ...parsePage(ctx.query), slug: ctx.params.slug });
+      if (!page) return publicError(ctx, 404, 'Catalog item not found');
+      ctx.body = page;
+    } catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
   async listBrands(ctx: any) {
     try { ctx.body = await readPublicCatalog(strapi, 'brands', parsePage(ctx.query)); }
     catch (error) { if (error instanceof InvalidQuery) publicError(ctx, 400, error.message); else publicError(ctx, 503, 'Catalog is unavailable.'); }
@@ -65,6 +83,15 @@ export default ({ strapi }: { strapi: any }) => ({
     if (Object.keys(ctx.query).length) return publicError(ctx, 400, 'Query parameters are not supported.');
     try {
       const data = await readPublicCatalog(strapi, 'brand', { documentId: ctx.params.documentId });
+      if (!data) return publicError(ctx, 404, 'Catalog item not found');
+      ctx.body = { data };
+    } catch { publicError(ctx, 503, 'Catalog is unavailable.'); }
+  },
+  async getBrandBySlug(ctx: any) {
+    if (Object.keys(ctx.query).length) return publicError(ctx, 400, 'Query parameters are not supported.');
+    if (!isValidCatalogSlug(ctx.params.slug)) return publicError(ctx, 400, 'Invalid catalog slug.');
+    try {
+      const data = await readPublicCatalog(strapi, 'brandBySlug', { slug: ctx.params.slug });
       if (!data) return publicError(ctx, 404, 'Catalog item not found');
       ctx.body = { data };
     } catch { publicError(ctx, 503, 'Catalog is unavailable.'); }

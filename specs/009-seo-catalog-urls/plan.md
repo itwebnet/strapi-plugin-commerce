@@ -80,7 +80,7 @@ The existing middleware is the single supported catalog write boundary. Add slug
 
 | Document Service action | Slug/reservation behavior |
 |---|---|
-| `create` | Auto-generate absent slug from a nonblank name, validate against all owners; for `status: 'published'`, reserve the returned published slug after the native create+publish completes. |
+| `create` | Support draft creation: auto-generate an absent slug from a nonblank name and validate it against all owners, but do not reserve it. Preserve `EXPLICIT_PUBLICATION_REQUIRED`: `create` with `status: 'published'` is rejected. |
 | `update` | Validate the draft value against all versions and reservations. Draft-only change writes no reservation. `status: 'published'` remains rejected by the existing guard; publish is a separate action. |
 | `publish` | Validate the saved draft; capture previous published slug; after native publish reserve previous and new values atomically. |
 | `unpublish` | No ledger deletion; every old/current address then resolves to 404 because no published object is available. |
@@ -90,6 +90,8 @@ The existing middleware is the single supported catalog write boundary. Add slug
 | Content Manager bulk publish/unpublish/delete | Strapi 5.67.0 document-manager methods call the corresponding Document Service action sequentially inside a transaction; each action traverses the same Commerce middleware and lock. No Document Service bulk write method bypasses it. |
 
 Supported public Commerce routes are read-only. Supported admin and programmatic writes use Strapi Document Service. Direct low-level `strapi.db.query` writes by arbitrary application code are not supported public/admin write APIs and are outside the guard contract; Commerce's own writes to catalog entities continue through Document Service. The internal reservation model is not a content type and has no ordinary Content Manager or Content API write surface.
+
+**Owner lifecycle resolution (2026-12-25)**: Preserve Commerce's existing explicit-publication lifecycle and `EXPLICIT_PUBLICATION_REQUIRED` guarantee. Supported creation is draft creation followed by an explicit Publish action; direct `create(status: 'published')` remains rejected. Draft creation validates/generates a slug but creates no permanent reservation. A successful explicit Publish reserves the published slug atomically in the existing publication transaction. This correction was required because the earlier create row contradicted the approved Commerce lifecycle; no publication mechanism is changed.
 
 ## Migration and Compatibility Plan
 

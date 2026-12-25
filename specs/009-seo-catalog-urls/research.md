@@ -50,7 +50,7 @@ Strapi 5.67.0 `node_modules/@strapi/core/dist/services/document-service/middlewa
 
 ### Action-by-action coverage
 
-- `create`, including `status: 'published'`: a single middleware action surrounds repository create and its internal publish. Preflight generated/manual UID, then inspect returned published version and insert reservation before the outer lock/savepoint exits.
+- `create`: support draft creation only. Preflight generated/manual UID and check uniqueness, but create no permanent reservation. Preserve Commerce's `EXPLICIT_PUBLICATION_REQUIRED` rejection for `create(status: 'published')`; do not change the existing publication mechanism. On a later successful explicit Publish, reserve the published key in that publication's existing transaction/savepoint.
 - `update`: Content Manager document-manager forces status draft; existing Commerce guard explicitly rejects `update` with `status: 'published'`. Validate both draft/published values across other logical owners; no history insertion for draft edits.
 - `publish`: preflight the saved draft and old published slug under lock; call native publish; record new and retained previous keys afterward in the same transaction.
 - `unpublish`: native published row removal changes lookup visibility, never the ledger.

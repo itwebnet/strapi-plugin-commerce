@@ -1,19 +1,19 @@
 # Feature 009 Validation Plan
 
-This is a future validation guide. Nothing here was executed during PLAN correction. Codex does not run Strapi, database, Docker, upgrade, integration, or runtime scenarios. Owner runs those only after Architect static review and required unit/source checks for the exact revision.
+This is the Owner's future dynamic validation guide. No Strapi, database, Docker, upgrade, integration, or runtime scenario is executed by Codex. Owner runs those only after Architect static review and required unit/source checks for the exact revision.
 
 ## Codex during IMPLEMENT: isolated unit/source evidence
 
 - Native UID service selection from `name`, no regeneration on rename, manual UID retention, missing-name draft behavior, and collision suffix ordering.
 - `normalizeBrandValue` key equality, type scope, same-document draft/published exemption, other-document conflict, historical same-owner reuse, and permanent owner conflict.
-- Action lifecycle contract for create(status=published), update, publish, unpublish, discardDraft, clone and delete; failure from reservation insert rolls back mutation and reservation state.
+- Action lifecycle contract for draft create (with `create(status=published)` rejected as `EXPLICIT_PUBLICATION_REQUIRED`), update, explicit publish, unpublish, discardDraft, clone and delete; draft create makes no permanent reservation, and failure from reservation insert rolls back explicit publication and reservation state.
 - Read resolution maps current/history key to current published owner DTO, returns generic 404 for unavailable state, and uses the existing eligibility/projection result.
 - Source checks: internal model is registered before database-model build; composite index is unique; no reservation content type or public CRUD routes exist; route order and OpenAPI match; all Category projection shapes add slug; collection detail and Brand DTO stay compatible.
 - Only isolated tests without real services or DB can be run by Codex. Do not classify a live database test as a unit based on its suite name.
 
 ## Owner: serialized retained-data upgrade
 
-Use the Feature 007 guarded isolated environment and synthetic retained catalog. Record source/config identity. Stop old Commerce writers. Start one new-version instance as the schema-sync/backfill leader, then start replicas only after bootstrap succeeds. Do not attempt simultaneous migration-start instances or mixed old/new writers.
+Use the Feature 007 guarded isolated environment and synthetic retained catalog. Record the full source commit SHA and exact environment/config identity with before/after evidence. Stop old Commerce writers. Start one new-version instance as the schema-sync/backfill leader, then start replicas only after bootstrap succeeds. Do not attempt simultaneous migration-start instances or mixed old/new writers.
 
 Before and after, capture physical draft/published rows for Category, Collection and Brand: physical row ids, documentId, locale, names, UIDs, publishedAt/status, attributes/content, relation and media targets, visibility settings, and relevant counts.
 
@@ -42,7 +42,7 @@ Exercise Category, Collection and Brand separately:
 - Save a changed slug in draft while a published row exists; current public lookup remains unchanged and no new history key appears.
 - Publish the changed slug; old and new normalized keys resolve directly to current published DTO. Inject a reservation insert failure and verify publication plus ledger both roll back.
 - Reject collisions against drafts, published rows and history for a different documentId, including case-only Brand-equivalent values. Permit same-document draft/published value and same-owner historical reuse. Verify numeric suffix for a generated collision and rejection for an explicitly supplied duplicate.
-- Test native create with `status: published`, update, publish, unpublish, discardDraft, clone, delete, and Content Manager bulk publish/unpublish/delete. Verify every supported operation traverses the Commerce lock/middleware. A clone with an inherited conflicting slug must be rejected unless a unique new value is supplied.
+- Verify native draft create succeeds without a permanent reservation and `create` with `status: published` is rejected with `EXPLICIT_PUBLICATION_REQUIRED` without creating a reservation. Then test update, explicit publish, unpublish, discardDraft, clone, delete, and Content Manager bulk publish/unpublish/delete. Verify every supported operation traverses the Commerce lock/middleware and successful explicit publication reserves its slug atomically. A clone with an inherited conflicting slug must be rejected unless a unique new value is supplied.
 - Unpublish returns 404 for all owner keys but keeps them reserved. Republish restores lookup. Delete returns 404 permanently and another object still cannot claim those keys.
 
 ## Owner: public API contract
@@ -59,3 +59,12 @@ Test exact route/DTO shapes from [contracts/openapi.yaml](contracts/openapi.yaml
 ## Evidence to retain
 
 Record full source SHA, environment/config identity, guarded command/output, before/after physical-row snapshots and scenario results. A schema-sync exit code or row count alone does not establish business-data preservation. Do not mark the prior Feature 007 or other open Commerce checks complete.
+
+## Codex IMPLEMENT evidence
+
+Executed with Node.js 22.23.4 and npm 10.9.9 on the Feature 009 implementation tree:
+
+- `npm run unit:compile` — PASS; compiles the isolated unit test TypeScript project only.
+- Targeted `node --test` of `catalog-slug-backfill.test.js`, `catalog-slug-mutation.test.js`, `catalog-slug-reservation.test.js`, `category-hierarchy.test.js`, `collection-lifecycle.test.js`, and `public-catalog.test.js` — PASS (44 tests; no live service, database, container, Strapi, or deployed runtime).
+- `npm run typecheck` (`tsc --noEmit`) — PASS; non-runtime source/type check.
+- Owner-only checks in this quickstart — NOT RUN; pending Architect static approval and Owner execution.
