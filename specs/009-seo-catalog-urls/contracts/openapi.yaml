@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: >-
     Additive anonymous read-only slug lookup. A historical key returns the current
-    published DTO; frontend consumers compare the requested path segment to data.slug
+    published DTO; frontend consumers compare the requested path segment to data.category.slug for Category or data.slug for Collection and Brand
     and may issue one direct HTTP 301. Commerce does not return a redirect response.
     Category DTO additions also apply to category list/detail/tree and every Product
     DTO's nested category. Collection detail retains its existing products and meta.
@@ -193,7 +193,7 @@ components:
       required: true
       description: >-
         Strapi UID path value. It is case-insensitive under the Feature 008 Brand
-        uniqueness normalizer; response data.slug is the current exact canonical value.
+        uniqueness normalizer; response data.category.slug (Category) or data.slug (Collection and Brand) is the current exact canonical value.
         Whitespace and characters outside the published UID format are invalid.
       schema:
         type: string
