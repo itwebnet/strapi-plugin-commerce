@@ -42,3 +42,7 @@
 ## 2026-12-25 — Architect SPECIFY correction
 
 Owner explicitly required native Strapi UID targeting `name`, as in Feature 009. FR-002 corrected in `52cb614dec39b1f36627aaf2f9425627e45e4bd0`; no code or runtime changes. Three CLARIFY questions remain open. Owner approval of SPECIFY pending.
+
+## 2026-12-25 — CLARIFY
+
+Owner approved SPECIFY at `a6f8754e4501eebf911d4855ef44b56e43b772bc` and authorized CLARIFY. Owner approved all three decisions: Product-wide uniqueness using Feature 009 equivalence and D&P ownership rules; permanent published slug history and lifecycle rules; deterministic retained-catalog backfill preserving non-slug data. Spec and checklist updated in `2b796184d6ecf3d22cbffd34d682dd314e7a2de9`, `98b09a6007ef9f6289bbffa6bb85f6902d8f9486`, and punctuation correction `9aef2b0463ef8a0904d4d711b4055fe69062a3e4`. No runtime or code changes. PLAN authorization pending.
