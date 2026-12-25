@@ -6,7 +6,7 @@
 
 Add native Strapi UID fields to Category and Collection and retain Brand's existing native UID. Add a private Strapi database model for permanent slug ownership, directly mapping `(entityType, normalizedSlugKey)` to `ownerDocumentId`. Register that model before Strapi's database initialization so Strapi schema sync owns its table and composite unique index. Backfill physical draft and published rows after schema sync in plugin bootstrap, using a targeted Knex update inside the backfill transaction, touching only the UID column. Record backfill version completion through Strapi Core Store in the same transaction.
 
-Route all public slug lookup through the existing public-catalog read lock and projection. A current or historical normalized slug resolves to the owner document's current published DTO. The consuming frontend compares the request slug with `data.slug` and performs one HTTP 301 when they differ.
+Route all public slug lookup through the existing public-catalog read lock and projection. A current or historical normalized slug resolves to the owner document's current published DTO. The consuming frontend compares the request slug with `data.category.slug` for Category, `data.slug` for Collection and Brand and performs one HTTP 301 when they differ.
 
 ## Technical Context
 
@@ -114,10 +114,10 @@ This retains Strapi as the single schema owner (registered model plus content-ty
 ## Public API Contract Decisions
 
 - Base URL remains `/api/commerce/catalog`. New routes: `GET /categories/by-slug/{slug}`, `GET /collections/by-slug/{slug}`, and `GET /brands/by-slug/{slug}`. Add them before the variable documentId routes in `server/src/routes/catalog.ts`.
-- A valid path slug follows Strapi UID's published regex and 1–255 characters. A malformed slug returns the established 400 `BadRequestError`; a valid but unknown, draft-only, unpublished, deleted, unavailable, or invisible owner returns the existing generic 404 body; infrastructure/transaction failure returns existing 503 `ServiceUnavailableError`. Lookup key uses `normalizeBrandValue`, so letter case resolves and the returned `data.slug` provides canonical case. Leading/trailing whitespace is not accepted in path syntax; it remains normalized for uniqueness compatibility.
+- A valid path slug follows Strapi UID's published regex and 1–255 characters. A malformed slug returns the established 400 `BadRequestError`; a valid but unknown, draft-only, unpublished, deleted, unavailable, or invisible owner returns the existing generic 404 body; infrastructure/transaction failure returns existing 503 `ServiceUnavailableError`. Lookup key uses `normalizeBrandValue`, so letter case resolves and the returned `data.category.slug` for Category, `data.slug` for Collection and Brand provides canonical case. Leading/trailing whitespace is not accepted in path syntax; it remains normalized for uniqueness compatibility.
 - Reservation lookup and owner/public DTO projection occur within one call to `readPublicCatalog` and one `withReadLock` transaction. Do not call another lock-wrapped public read from inside it. Resolve owner first, then reuse the existing maps/branches and projection functions; unavailable owner is not distinguished from nonexistent owner.
 - Exact public DTO changes: Category DTO adds required `slug` wherever projected (Category list, Category Detail's `data.category` and `children`, Category Tree node `category`, and nested Product `category`). Collection list item adds required `slug`; Collection Detail's `data` adds required `slug` while keeping `documentId`, `name`, and eligible paginated `products`, plus existing `meta`. Brand DTO stays unchanged. Product's other properties and optional Brand field remain unchanged.
-- For a historical slug, the response is the same current public DTO as the existing documentId detail route. Its `data.slug` differs from the request path, so frontend can issue one direct 301. Commerce does not issue redirects.
+- For a historical slug, the response is the same current public DTO as the existing documentId detail route. Its `data.category.slug` for Category, `data.slug` for Collection and Brand differs from the request path, so frontend can issue one direct 301. Commerce does not issue redirects.
 
 ## Validation Responsibilities
 
