@@ -2,6 +2,7 @@ import { UIDS } from '../uids';
 import { withCatalogTransaction } from './catalog-transaction';
 import {
   allocateSlugCandidates,
+  isValidCatalogSlug,
   normalizeCatalogSlug,
   reserveCatalogSlug,
   SLUG_RESERVATION_UID,
@@ -125,6 +126,9 @@ async function backfillModels(strapi: any, models: Array<{ entityType: SlugEntit
     }
 
     for (const row of rows) {
+      if (row.entityType === 'product' && rowStatus(row) === 'published' && !isValidCatalogSlug(row.slug)) {
+        throw new Error(`Published Product row ${String(row.id)} requires a valid catalog slug.`);
+      }
       if (rowStatus(row) === 'published' && typeof row.slug === 'string' && normalizeCatalogSlug(row.slug)) {
         await reserveCatalogSlug(strapi, row.entityType, row.slug, row.documentId);
       }
