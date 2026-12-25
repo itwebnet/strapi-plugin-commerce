@@ -46,3 +46,30 @@ Owner explicitly required native Strapi UID targeting `name`, as in Feature 009.
 ## 2026-12-25 — CLARIFY
 
 Owner approved SPECIFY at `a6f8754e4501eebf911d4855ef44b56e43b772bc` and authorized CLARIFY. Owner approved all three decisions: Product-wide uniqueness using Feature 009 equivalence and D&P ownership rules; permanent published slug history and lifecycle rules; deterministic retained-catalog backfill preserving non-slug data. Spec and checklist updated in `2b796184d6ecf3d22cbffd34d682dd314e7a2de9`, `98b09a6007ef9f6289bbffa6bb85f6902d8f9486`, and punctuation correction `9aef2b0463ef8a0904d4d711b4055fe69062a3e4`. No runtime or code changes. PLAN authorization pending.
+
+## 2026-12-25 — PLAN
+
+### Authority and baseline
+
+- Owner handoff authorizes PLAN only. TASKS, IMPLEMENT, and VALIDATE remain unauthorized. Do not execute tests, Strapi, database, Docker, migration, BUILD, or DEPLOY work.
+- Handoff's approved SPECIFY/CLARIFY HEAD `0b45ef99620e8359229cbfcf1262da514c686662` matched local HEAD and `origin/feature/010-seo-product-urls` before planning. Worktree was clean; branch and remote were the authorized Feature 010 branch and repository.
+- Read current project `AGENTS.md`, Constitution, Feature 010 approved requirements/checklist, Feature 009 spec/plan/research/data model/contracts/quickstart, Spec Kit PLAN skill and plan template. `.specify/extensions.yml` is absent; no PLAN hooks are registered.
+
+### Engineering Standards and research
+
+- Read `../engineering-standards/README.md`, `database-migrations.md`, `release-management.md`, and `deployment.md` at approved commit `8b8cbe276f3a5846e56a1f9fd0d04eff2bf0cff6`, version 1.0.0. Local checkout HEAD matched exactly.
+- Confirmed Product currently has Draft & Publish, a name field, no slug, and a public projection that requires an eligible published Variant.
+- Confirmed `.nvmrc` pins Node.js 22.23.4; package manifest pins Strapi 5.67.0 and TypeScript 5.9.3.
+- Confirmed shared Feature 009 slug normalizer, type-scoped unique reservation model, exclusive mutation boundary, native UID generation entry, public read lock, and bootstrap backfill are reusable for Product.
+- Confirmed `catalog-slug-backfill-v1` returns early when set, so it cannot certify Product completion on a Feature 009-upgraded database. Product requires a separate marker and Product-only pass; preserve v1 and existing reservations.
+- Inspected Strapi 5.67.0 Core Store and database transaction source. Core Store get/set uses `db.query`; the database query builder binds operations to the active AsyncLocalStorage transaction. This supports the existing atomic marker pattern statically; Owner-run rollback evidence remains required.
+- Reused Feature 009 mechanisms only as architecture precedent. No Feature 009 test or runtime result is claimed as Product validation; Feature 009 release gate #4 remains open.
+
+### PLAN outcome
+
+- Added `plan.md`, `research.md`, `data-model.md`, `quickstart.md`, and `contracts/openapi.yaml`.
+- Chosen design: extend existing type-scoped ledger/mutation/read paths; add Product UID targeting `name`; provide `GET /products/by-slug/{slug}`; add current Product slug to the shared public Product DTO; add Product-only backfill marker `catalog-product-slug-backfill-v1` after the unchanged Feature 009 pass.
+- Migration scope and preservation, supported source states, single-leader upgrade, compatibility, atomic rollback/retry, exact Product API, proof responsibilities, and direct alternatives are recorded in the artifacts.
+- Persistent-data backfill is required. No migration or source change was performed. No tests or runtime checks were run.
+- Document-only checks passed: `git diff --check`; OpenAPI parsed with PyYAML as OpenAPI 3.0.3 and contained `/products/by-slug/{slug}`; referenced Feature 001/007/008/009 contract and operations files exist.
+- Applicable standards revision is pinned in the plan. Required next process gate is Architect review and Owner approval of PLAN. Do not proceed to TASKS.

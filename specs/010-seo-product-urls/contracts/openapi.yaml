@@ -1,0 +1,151 @@
+openapi: 3.0.3
+info:
+  title: Commerce Product Slug API
+  version: 1.0.0
+  description: >-
+    Feature 010 additive Product contract. Existing Product list/detail APIs
+    remain available and return the Product DTO with its current slug. Every
+    existing public operation that embeds a Product uses this additive Product
+    DTO; outer Category, Collection and Brand DTOs are unchanged. Commerce does
+    not issue redirects.
+servers:
+  - url: /api/commerce/catalog
+security: []
+paths:
+  /products:
+    get:
+      operationId: listCatalogProductsWithSlug
+      summary: List eligible public Products with current slugs
+      description: >-
+        Preserve existing Product eligibility, ordering, filtering, pagination,
+        and fields. Each returned Product adds its current slug.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of eligible Products
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /products/{documentId}:
+    get:
+      operationId: getCatalogProductByDocumentIdWithSlug
+      summary: Retrieve an eligible Product by stable documentId
+      description: Existing documentId lookup remains compatible and adds the current slug.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Eligible Product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /products/by-slug/{slug}:
+    get:
+      operationId: getCatalogProductBySlug
+      summary: Resolve a current or historical Product slug
+      description: >-
+        Returns the current eligible Product DTO for a current or historical
+        published slug. Compare the requested path value with data.slug; the
+        consuming frontend may issue one direct permanent redirect. This route
+        accepts no query parameters.
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: Current eligible Product and canonical slug
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  parameters:
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      description: Stable logical Product identity, never a physical row id or slug
+      schema: { type: string, minLength: 1 }
+    Slug:
+      name: slug
+      in: path
+      required: true
+      description: >-
+        Product-wide normalized slug key. Case variants resolve to the same
+        owner; exact current canonical spelling is returned in data.slug.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: '^[A-Za-z0-9._~-]{1,255}$'
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+  responses:
+    BadRequest:
+      description: Invalid slug, unsupported query, or invalid pagination parameter
+      content:
+        application/json:
+          schema: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error' }
+    NotFound:
+      description: >-
+        Generic unavailable response for unknown, draft-only, unpublished,
+        deleted, or otherwise publicly ineligible Products.
+      content:
+        application/json:
+          schema: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error' }
+    Unavailable:
+      description: Catalog read or transaction failure
+      content:
+        application/json:
+          schema: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Error' }
+  schemas:
+    ProductPage:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Product' }
+        meta: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Page' }
+    ProductResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Product' }
+    Product:
+      type: object
+      additionalProperties: false
+      required: [documentId, name, slug, attributes, category, variants, media]
+      properties:
+        documentId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        slug: { type: string, minLength: 1, maxLength: 255 }
+        attributes: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Attributes' }
+        category: { $ref: '../../009-seo-catalog-urls/contracts/openapi.yaml#/components/schemas/Category' }
+        variants:
+          type: array
+          minItems: 1
+          items: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/Variant' }
+        media:
+          type: array
+          items: { $ref: '../../001-commerce-catalog/contracts/openapi.yaml#/components/schemas/MediaItem' }
+        brand:
+          allOf:
+            - $ref: '../../008-commerce-brands/contracts/openapi.yaml#/components/schemas/ProductBrand'
+          description: Omitted for unbranded Products or when Brand is unpublished.
