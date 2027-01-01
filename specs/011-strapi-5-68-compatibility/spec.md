@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: Draft — SPECIFY approved; CLARIFY complete with no additional questions; pending Architect review
+**Status**: SPECIFY — Architect PASS / Owner APPROVED (`0f77ba03a5ca7998ccb1bcc60834332995a83de2`); CLARIFY — Architect PASS / Owner APPROVED (`5598cd9c22a90a809fa22dbbc5f662c28d0e5a8a`); PLAN — Architect PASS / Owner APPROVED (`7bd0c3b96cb1efcb863356edd2d1c3cb29161595`). TASKS pending approval; IMPLEMENT not authorized.
 
 **Input**: Owner decision and request: use Strapi 5.68.0 as the shared target for ABS, Commerce, and VPB; make Commerce compatible from Strapi 5.67.0 while preserving established Commerce contracts and operational data. SPECIFY must not change dependencies or application code, bypass peer dependencies, modify ABS or VPB, or run runtime/integration checks.
 
