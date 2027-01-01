@@ -4,9 +4,15 @@
 
 **Created**: 2027-01-01
 
-**Status**: Draft — SPECIFY only; pending Architect review
+**Status**: Draft — SPECIFY approved; CLARIFY complete with no additional questions; pending Architect review
 
-**Input**: Owner decision and request: use Strapi 5.68.0 as the shared target for ABS, Commerce, and VPB; make Commerce compatible from Strapi 5.67.0 while preserving established Commerce contracts and operational data. Do not change dependencies or application code during SPECIFY, bypass peer dependencies, modify ABS or VPB, run runtime/integration checks, or advance to CLARIFY/PLAN/TASKS/IMPLEMENT.
+**Input**: Owner decision and request: use Strapi 5.68.0 as the shared target for ABS, Commerce, and VPB; make Commerce compatible from Strapi 5.67.0 while preserving established Commerce contracts and operational data. SPECIFY must not change dependencies or application code, bypass peer dependencies, modify ABS or VPB, or run runtime/integration checks.
+
+## Clarifications
+
+### Session 2027-01-01
+
+- No material ambiguities requiring Owner input were identified. The agreed target version, contract and data preservation, migration analysis during PLAN, validation boundaries, and evidence reuse are sufficiently specified; no new decisions were added.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -76,7 +82,7 @@ As the Owner and reviewers, I can distinguish verified Strapi 5.68.0 compatibili
 - **FR-010**: Compatibility claims MUST identify the exact source revision and distinguish inspected artifacts, executed unit/source checks, pending checks, and Owner-run integration/runtime acceptance evidence.
 - **FR-011**: Codex MUST NOT run runtime, integration, E2E, database-backed, or Owner-owned acceptance checks. The Owner may run required dynamic checks only after Architect static approval and successful required unit/source verification for the exact revision.
 - **FR-012**: This feature MUST NOT modify ABS or VPB, and MUST NOT include their dependencies, source, configuration, or operational data in the Commerce change.
-- **FR-013**: SPECIFY MUST NOT change dependencies or application code and MUST NOT advance to CLARIFY, PLAN, TASKS, IMPLEMENT, or runtime validation without the applicable review and Owner approval.
+- **FR-013**: SPECIFY MUST NOT change dependencies or application code. The feature MUST NOT advance beyond an applicable SDD stage without Architect review and Owner approval.
 
 ### Key Entities *(include if data involved)*
 
