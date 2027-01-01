@@ -22,7 +22,7 @@ description: "Task list for Strapi 5.68.0 compatibility"
 
 **Purpose**: Confirm the exact project toolchain before dependency or lockfile work. No implementation task may proceed if this gate fails.
 
-- [ ] T001 Verify Node.js `22.23.4` and npm `10.9.9` for the repository using `.nvmrc`, root `package.json`, and `services/strapi-host/package.json`; record actual versions in `specs/011-strapi-5-68-compatibility/quickstart.md` without changing the environment or project pins. Trace: FR-001, FR-013; SC-001, SC-006.
+- [ ] T001 Verify Node.js `22.23.4` and npm `10.9.9` for the repository using `.nvmrc`, root `package.json`, and `services/strapi-host/package.json`; activate the installed pinned NVM toolchain for the permitted commands only, and record actual versions in `specs/011-strapi-5-68-compatibility/quickstart.md`; do not change global defaults or project pins. Trace: FR-001, FR-013; SC-001, SC-006.
 
 **Checkpoint**: Continue only when observed versions match the approved pins. Stop on unavailable or conflicting toolchains; do not substitute a system version.
 
@@ -39,11 +39,11 @@ description: "Task list for Strapi 5.68.0 compatibility"
 - [ ] T004 [P] [US1] Regenerate and review the root dependency lock in `package-lock.json` from the approved `package.json` using Node `22.23.4`/npm `10.9.9` and ordinary peer resolution; reject force, legacy-peer-deps, overrides, and unexplained unrelated churn. Trace: FR-001–FR-004; SC-001.
 - [ ] T005 [P] [US1] Regenerate and review the validation-host lock in `services/strapi-host/package-lock.json` from its approved manifest using Node `22.23.4`/npm `10.9.9` and ordinary peer resolution; reject bypass flags and unexplained unrelated churn. Trace: FR-001–FR-004; SC-001.
 - [ ] T006 [US1] Inspect root and host resolved dependency metadata and both manifests/lockfiles for Strapi `5.68.0`, Design System `2.7.0` where applicable, aligned exact peers, no unresolved peer errors, and no unexplained duplicate Strapi framework/admin packages; record output in `specs/011-strapi-5-68-compatibility/quickstart.md`. Trace: FR-002–FR-004, FR-010; SC-001, SC-006.
-- [ ] T007 [US1] Run the existing isolated root unit suite `npm run test:unit` after inspecting its script and dependencies; record actual result and exact full source SHA in `specs/011-strapi-5-68-compatibility/quickstart.md`, and stop if it invokes a live service, database, container, or runtime. Trace: FR-010–FR-011; SC-002, SC-006.
-- [ ] T008 [US1] Run the permitted TypeScript/source check `npm run typecheck` after inspecting its script and separately run applicable source/document checks for the root and host lockfiles; record each result against the exact full SHA in `specs/011-strapi-5-68-compatibility/quickstart.md`. Do not invoke an aggregate command that includes prohibited checks. Trace: FR-010–FR-011; SC-001–SC-002, SC-006.
-- [ ] T009 [US1] Prepare the Owner-run clean-install procedure in `specs/011-strapi-5-68-compatibility/quickstart.md` for the approved package on a verified clean isolated Strapi `5.68.0` host, including normal peer resolution, startup/plugin availability, representative established workflows, and targeted API/admin contract checks; do not execute it. Trace: FR-005, FR-008–FR-011; SC-001, SC-002, SC-004, SC-006.
+- [ ] T007 [US1] Run the existing isolated root unit suite `npm run test:unit` after inspecting its script and dependencies; record the actual result and tested source-tree identity (bind to the delivered full commit SHA at T015) in `specs/011-strapi-5-68-compatibility/quickstart.md`, and stop if it invokes a live service, database, container, or runtime. Trace: FR-010–FR-011; SC-002, SC-006.
+- [ ] T008 [US1] Run the permitted TypeScript/source check `npm run typecheck` after inspecting its script and separately run applicable source/document checks for the root and host lockfiles; record each result against the tested source-tree identity (bind to the delivered full commit SHA at T015) in `specs/011-strapi-5-68-compatibility/quickstart.md`. Do not invoke an aggregate command that includes prohibited checks. Trace: FR-010–FR-011; SC-001–SC-002, SC-006.
+- [ ] T009 [US1] Prepare the Owner-run clean-install procedure in `specs/011-strapi-5-68-compatibility/quickstart.md` for the approved package on a verified clean isolated Strapi `5.68.0` host, including normal peer resolution, startup/plugin availability, representative established workflows, and targeted API/admin contract checks; do not execute it. Trace: FR-002–FR-004, FR-008–FR-011; SC-001, SC-002, SC-004, SC-006.
 
-**Checkpoint**: Root and host declarations/locks resolve to the approved versions under the pinned toolchain; permitted unit/source evidence is bound to the exact candidate SHA; Owner clean-install execution remains pending until later gates.
+**Checkpoint**: Root and host declarations/locks resolve to the approved versions under the pinned toolchain; permitted unit/source evidence is bound to the tested candidate tree and delivered SHA at T015; Owner clean-install execution remains pending until later gates.
 
 ## Phase 4: User Story 2 - Upgrade an existing Commerce installation without losing state (Priority: P1)
 
@@ -54,8 +54,8 @@ description: "Task list for Strapi 5.68.0 compatibility"
 ### Implementation and prepared validation
 
 - [ ] T010 [US2] Review the approved `specs/011-strapi-5-68-compatibility/data-model.md`, `contracts/compatibility.md`, and `plan.md` against the proposed manifests/locks; preserve the documented no-new-Commerce-migration decision, Strapi schema-sync ownership, supported source bound (`5.67.0` only), and stop conditions. Trace: FR-005–FR-007; SC-003, SC-005.
-- [ ] T011 [US2] Prepare the Owner-run `5.67.0` baseline and `5.68.0` upgrade procedure in `specs/011-strapi-5-68-compatibility/quickstart.md`, covering logical/physical document identity and values, relationships, media IDs/associations/bytes, publication states, user/role/permission and operator settings, slug reservations, and Feature 009/010 markers; specify evidence capture before and after without executing runtime or database work. Trace: FR-006–FR-010; SC-003, SC-005–SC-006.
-- [ ] T012 [US2] Prepare Owner-run checks in `specs/011-strapi-5-68-compatibility/quickstart.md` for affected Content Manager relation authorization, Document Service update/lifecycle, public OpenAPI behavior, slug reservation/lifecycle, media retrieval, and failure handling by reusing applicable Feature 001–010 contracts and Feature 007 isolation procedures; identify only uncovered changed boundaries and do not execute checks. Trace: FR-008–FR-011; SC-002–SC-005.
+- [ ] T011 [US2] Prepare the Owner-run `5.67.0` baseline and `5.68.0` upgrade procedure in `specs/011-strapi-5-68-compatibility/quickstart.md`, covering logical/physical document identity and values, relationships, media IDs/associations/bytes, publication states, user/role/permission and operator settings, slug reservations, and Feature 009/010 markers; specify evidence capture before and after without executing runtime or database work. Trace: FR-005–FR-010; SC-003, SC-005–SC-006.
+- [ ] T012 [US2] Prepare Owner-run checks in `specs/011-strapi-5-68-compatibility/quickstart.md` for affected Content Manager relation authorization, Document Service update/lifecycle, public OpenAPI behavior, slug reservation/lifecycle, media retrieval, and failure handling by reusing applicable Feature 001–010 contracts and Feature 007 isolation procedures; identify only uncovered changed boundaries and do not execute checks. Trace: FR-003–FR-004, FR-008–FR-011; SC-002–SC-005.
 - [ ] T013 [US2] Define scoped fixture and evidence cleanup in `specs/011-strapi-5-68-compatibility/quickstart.md`: record exact synthetic fixture/upload identities, retain review evidence, remove only run-owned fixtures after capture, verify removal, and stop/report exact leftovers when ownership is uncertain; never reset/prune environment data or remove volumes. Trace: FR-006, FR-010–FR-011; SC-003, SC-005–SC-006.
 
 **Checkpoint**: The supported source state, migration ownership, preservation baseline, failure stop conditions, and narrowly scoped cleanup evidence are explicit. Owner upgrade execution remains pending Architect static approval and exact-revision unit/source gates.
@@ -68,34 +68,42 @@ description: "Task list for Strapi 5.68.0 compatibility"
 
 ### Cross-cutting evidence and review
 
-- [ ] T014 [US3] Record each inspected artifact, executed unit/source check, pending Owner check, environment/config identity, observed framework migration activity, preservation delta, fixture cleanup result, failure, and exact full source SHA in `specs/011-strapi-5-68-compatibility/quickstart.md`; label status only from actual returned evidence. Trace: FR-009–FR-011; SC-001–SC-006.
-- [ ] T015 [US3] Review `specs/011-strapi-5-68-compatibility/tasks.md` and the complete feature-document diff against approved `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/compatibility.md`, `quickstart.md`, project instructions, and applicable Engineering Standards; check traceability, dependency order, stop conditions, task format, no scope expansion, and no redundant scenarios, then deliver only the authorized TASKS revision for Architect review. Trace: FR-001–FR-013; SC-001–SC-006.
+- [ ] T014 [US3] Record each inspected artifact, executed unit/source check, tested source-tree identity, and pending Owner check (including environment/config identity, framework migration activity, preservation delta and cleanup evidence to be recorded during VALIDATE) in `specs/011-strapi-5-68-compatibility/quickstart.md`; label status only from actual returned evidence. Trace: FR-009–FR-011; SC-001–SC-006.
+- [ ] T015 [US3] Review the complete IMPLEMENT diff against approved SPEC/PLAN/TASKS, instructions and standards; verify that unit/source results match the delivered tree, commit/push and report the full local and remote SHA, pending checks and blockers. Stop for Architect static review and Owner approval before dynamic execution. Trace: FR-001–FR-013; SC-001–SC-006.
 
-**Checkpoint**: Stop for independent Architect TASKS review. Do not start IMPLEMENT until required findings are resolved and Owner approval is recorded.
+**Checkpoint**: T001–T015 are IMPLEMENT tasks only after TASKS approval. Stop after delivery for independent Architect static review and Owner authorization of VALIDATE.
+
+## Phase 6: Owner VALIDATE (not Codex)
+
+- [ ] T016 [US1] Owner executes the prepared T009 clean-install procedure on the verified isolated target at the approved SHA and configuration, verifies normal peer resolution, startup/plugin availability and applicable established workflows, and returns actual evidence. Trace: FR-001–FR-004, FR-008–FR-011; SC-001–SC-002, SC-004, SC-006.
+- [ ] T017 [US2] Owner executes the prepared T011 upgrade from a verified supported 5.67.0 baseline to 5.68.0, captures actual startup/schema activity and compares all preservation invariants; stop on unknown source state or failed migration/startup and establish actual state before any retry or recovery. Trace: FR-005–FR-008, FR-010–FR-011; SC-003, SC-005–SC-006.
+- [ ] T018 [US2] Owner executes the targeted T012 contract and behavior checks, including allowed/denied Content Manager relations, Document Service lifecycle, public API and error/visibility/sanitization behavior, slug reservation/lifecycle, media retrieval and approved failure-path checks on isolated state; reuse applicable evidence. Trace: FR-003–FR-004, FR-009–FR-011; SC-002, SC-004–SC-006.
+- [ ] T019 [US2] Owner performs the scoped fixture cleanup prepared in T013, including after failure/interruption once evidence is captured; verifies removal, retains evidence and reports blocked cleanup without deleting shared or uncertain resources. Trace: FR-005–FR-006, FR-010–FR-011; SC-003, SC-006.
+- [ ] T020 [US3] Architect reviews the returned exact-revision evidence and records actual results and evidence references in `specs/011-strapi-5-68-compatibility/quickstart.md`, classifying each required check as passed, failed or pending; Owner explicitly accepts VALIDATE only after mandatory checks and cleanup pass. No merge, release or deployment is implied. Trace: FR-009–FR-011, FR-013; SC-001–SC-006.
 
 ## Requirement Traceability
 
 | Requirement | Task coverage |
 |---|---|
-| FR-001 | T001, T004–T005 |
-| FR-002 | T002–T003, T006 |
-| FR-003 | T002–T006 |
-| FR-004 | T002–T006 |
-| FR-005 | T009 |
-| FR-006 | T011, T013 |
-| FR-007 | T010–T011 |
-| FR-008 | T009, T012 |
-| FR-009 | T009, T011–T012, T014–T015 |
-| FR-010 | T006–T009, T011, T014–T015 |
-| FR-011 | T007–T009, T011–T013, T015 |
+| FR-001 | T001–T005, T016 |
+| FR-002 | T002–T006, T009, T016 |
+| FR-003 | T002–T006, T009, T012, T016, T018 |
+| FR-004 | T002–T006, T009, T012, T016, T018 |
+| FR-005 | T010–T011, T017, T019 |
+| FR-006 | T010–T011, T013, T017, T019 |
+| FR-007 | T010–T011, T017 |
+| FR-008 | T009, T011–T012, T016–T017 |
+| FR-009 | T009, T011–T012, T014–T016, T018, T020 |
+| FR-010 | T006–T009, T011–T015, T016–T020 |
+| FR-011 | T007–T009, T011–T015, T016–T020 |
 | FR-012 | T002–T003, T015 |
-| FR-013 | T001, T015 |
-| SC-001 | T001–T009 |
-| SC-002 | T007–T009, T012 |
-| SC-003 | T011, T013, T015 |
-| SC-004 | T009, T012 |
-| SC-005 | T010–T013, T015 |
-| SC-006 | T001, T006–T009, T011, T014–T015 |
+| FR-013 | T001, T015, T020 |
+| SC-001 | T001–T009, T016, T020 |
+| SC-002 | T007–T009, T012, T016, T018, T020 |
+| SC-003 | T010–T011, T013, T017, T019–T020 |
+| SC-004 | T009, T012, T016, T018, T020 |
+| SC-005 | T010–T013, T017–T018, T020 |
+| SC-006 | T001, T006–T009, T011, T014–T020 |
 
 ## Dependencies and Execution Order
 
@@ -105,8 +113,9 @@ description: "Task list for Strapi 5.68.0 compatibility"
 - **T007–T008** depend on the complete candidate dependency set and are Codex implementation gates for a later authorized stage; execution is not part of TASKS.
 - **T009** depends on T002–T008 and prepares (but does not run) the independent clean-install acceptance.
 - **T010** depends on the approved design artifacts and candidate dependency diff. T011–T013 depend on T010 and define the later Owner upgrade and evidence procedures.
-- **T014–T015** follow all story tasks so evidence recording and review cover the complete proposed work.
-- US1 and US2 dependency changes may be developed as separate logical increments, but Owner dynamic validation for either is blocked until Architect static approval and exact-SHA unit/source gates.
+- **T014–T015** follow T001–T013; delivery requires source/unit proof matching the delivered tree.
+- **T016–T018** follow Architect static approval, successful required exact-revision unit/source checks and Owner approval of VALIDATE. T017 requires a verified 5.67.0 baseline; T018 uses the applicable verified isolated state.
+- **T019** follows evidence capture for the applicable checks, including failures or interruptions; **T020** follows the returned results and verified cleanup. Any unresolved mandatory check or cleanup blocks acceptance.
 
 ## Parallel Opportunities
 
@@ -122,7 +131,7 @@ description: "Task list for Strapi 5.68.0 compatibility"
 3. Confirm ordinary dependency resolution and run only authorized isolated unit/source checks for the exact revision (T006–T008).
 4. Prepare clean-install and retained-installation Owner procedures with contract-focused checks and scoped cleanup (T009–T013).
 5. Complete evidence traceability and deliver for Architect review (T014–T015).
-6. Stop. TASKS approval is required before IMPLEMENT; Owner VALIDATE remains gated after implementation and Architect review.
+6. Stop for Architect static review and Owner approval before VALIDATE. Owner executes T016–T019; Architect reviews evidence and Owner accepts T020. TASKS approval is required before T001.
 
 ## Notes
 
