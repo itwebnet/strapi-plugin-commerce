@@ -77,16 +77,17 @@ test('the registered Document Service boundary guards every per-document native 
   const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined,
     transaction: async (cb: any) => cb(trx) };
   const strapi: any = {
-    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb(),
+      query: () => ({ findOne: async () => null, create: async () => ({}) }) },
     dirs: { app: { root: process.cwd() } },
     documents: Object.assign((uid: string) => ({
       findOne: async (params: any) => {
         if (uid === UIDS.category && params.status === 'draft') {
           validatedDrafts.push(params.documentId);
-          return { documentId: params.documentId, name: params.documentId, attributes: {} };
+          return { documentId: params.documentId, name: params.documentId, slug: params.documentId, attributes: {} };
         }
         if (uid === UIDS.category && params.status === 'published' && publishedCategories.has(params.documentId)) {
-          return { documentId: params.documentId, name: params.documentId, attributes: {}, publishedAt: 'now' };
+          return { documentId: params.documentId, name: params.documentId, slug: params.documentId, attributes: {}, publishedAt: 'now' };
         }
         return null;
       },
@@ -94,7 +95,7 @@ test('the registered Document Service boundary guards every per-document native 
         if (uid !== UIDS.category) return [];
         return categoryIds
           .filter((documentId) => params.status !== 'published' || publishedCategories.has(documentId))
-          .map((documentId) => ({ documentId, name: documentId, attributes: {},
+          .map((documentId) => ({ documentId, name: documentId, slug: documentId, attributes: {},
             ...(params.status === 'published' ? { publishedAt: 'now' } : {}) }));
       },
     }), { use: (fn: any) => { middleware = fn; } }),
@@ -128,9 +129,9 @@ test('collection UID is explicitly classified and never falls through variant or
 });
 
 test('native product publication accepts a complete stored draft variant without publishing it', async () => {
-  const category = { id: 1, documentId: 'cat', name: 'Category', attributes: {}, publishedAt: null };
+  const category = { id: 1, documentId: 'cat', name: 'Category', slug: 'category', attributes: {}, publishedAt: null };
   const pubCategory = { ...category, id: 2, publishedAt: 'now' };
-  const product = { id: 3, documentId: 'prod', name: 'Product', attributes: {}, category, publishedAt: null };
+  const product = { id: 3, documentId: 'prod', name: 'Product', slug: 'product', attributes: {}, category, publishedAt: null };
   const pubProduct = { ...product, id: 4, category: pubCategory, publishedAt: 'now' };
   const variant = { id: 5, documentId: 'var', sku: 'SYN-1', priceAmount: '49.90', currency: 'USD', stock: 0,
     attributes: {}, product, publishedAt: null };
@@ -154,7 +155,8 @@ test('native product publication accepts a complete stored draft variant without
   };
   const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined };
   const strapi: any = {
-    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb(),
+      query: () => ({ findOne: async () => null, create: async () => ({}) }) },
     documents: Object.assign((uid: string) => ({
       findMany: (params: any) => query(uid, params),
       findOne: async (params: any) => (await query(uid, params)).find((row: any) => row.documentId === params.documentId) ?? null,
@@ -171,7 +173,7 @@ test('native product publication accepts a complete stored draft variant without
 });
 
 test('native Content Manager category update decodes JSON editor text before validation and persistence', async () => {
-  let category = { id: 1, documentId: 'cat', name: 'Synthetic Apparel', attributes: {}, products: [], publishedAt: null };
+  let category = { id: 1, documentId: 'cat', name: 'Synthetic Apparel', slug: 'synthetic-apparel', attributes: {}, products: [], publishedAt: null };
   const definition = { id: 2, documentId: 'def', category: { id: 1, documentId: 'cat' },
     key: 'department', level: 'category', valueType: 'string', required: false };
   let middleware: any;
@@ -182,7 +184,8 @@ test('native Content Manager category update decodes JSON editor text before val
   };
   const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined };
   const strapi: any = {
-    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
+    db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb(),
+      query: () => ({ findOne: async () => null }) },
     documents: Object.assign((uid: string) => ({
       findMany: (params: any) => query(uid, params),
       findOne: async (params: any) => (await query(uid, params)).find((row: any) => row.documentId === params.documentId) ?? null,

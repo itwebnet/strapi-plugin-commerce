@@ -25,7 +25,7 @@ test('public Brand list/detail and Brand products expose published rows and shar
   const rows: Record<string, any[]> = {
     [UIDS.definition]: definitions.map((item) => ({ ...item, category: { documentId: item.categoryId } })),
     [UIDS.category]: [category],
-    [UIDS.collection]: [{ documentId: 'featured', name: 'Featured', publishedAt: 'now' }],
+    [UIDS.collection]: [{ documentId: 'featured', name: 'Featured', slug: 'featured', publishedAt: 'now' }],
     [UIDS.product]: [product, hiddenProduct],
     [UIDS.variant]: [variant, hiddenVariant],
     [UIDS.brand]: [brand, hiddenBrand],

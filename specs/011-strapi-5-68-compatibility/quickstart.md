@@ -50,3 +50,31 @@ Record exact synthetic fixture and uploaded-object identities before creation. R
 ## Completion evidence
 
 The final report must state the full SHA, dependency resolution result, unit/source checks, Owner dynamic results, data preservation delta, environment/config identity, any migration observed, fixture cleanup, and pending or failed items. Do not claim compatibility while required checks remain pending.
+
+## IMPLEMENT execution record (2027-01-01)
+
+### Scope and inspected artifacts
+
+- Base: branch `feature/011-strapi-5-68-compatibility`, full SHA `dfe29b20133cc70389991619c41487c996a1ba36`; initial worktree was clean and tracked `origin/feature/011-strapi-5-68-compatibility`.
+- Toolchain: loaded `/home/red/.nvm/nvm.sh`, ran `nvm use` from the repository root; observed Node `v22.23.4` and npm `10.9.9`. Root engine constraint remains `>=22 <23`; validation host pins Node `22.23.4` and npm `10.9.9`.
+- Reviewed: repository `AGENTS.md`, Constitution, Feature 011 `spec.md`, `research.md`, `plan.md`, `tasks.md`, `data-model.md`, compatibility contract, this quickstart, and requirements checklist (16/16 checked). Spec Kit prerequisite check resolved this feature directory and required artifacts. No `.specify/extensions.yml` is present.
+- Applied approved Engineering Standards set `1.0.0`, repository commit `8b8cbe276f3a5846e56a1f9fd0d04eff2bf0cff6`; read `README.md` and `database-migrations.md`. The approved plan records no Commerce schema/data/seed migration; Strapi remains sole schema-sync owner. Runtime schema activity and preservation remain Owner evidence.
+- Reviewed the npm scripts and isolated unit source. `test:unit` compiles local unit TypeScript and runs Node's built-in test runner; inspected unit sources did not reveal live service/database/container/runtime setup.
+- The approved Owner procedures above cover clean 5.68.0 install, supported 5.67.0 baseline/upgrade and preservation, targeted contract/admin/media/lifecycle behavior, evidence capture, and scoped fixture cleanup. No Owner runtime procedure was executed.
+
+### Implement checks
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Root dependency install and peer graph | PASS | Under Node `v22.23.4` / npm `10.9.9`, `npm ci --no-audit --no-fund` installed 1,736 packages with ordinary peer resolution. Actual root modules: Strapi `5.68.0`, Design System `2.7.0`. `npm ls @strapi/strapi @strapi/design-system --all` shows aligned `5.68.0` framework/admin packages and deduped Design System `2.7.0`; no peer errors. `legacy-peer-deps=false`, `force=false`. |
+| Host dependency install and peer graph | PASS | `npm ci --no-audit --no-fund` in `services/strapi-host` installed 1,445 packages with ordinary peer resolution. Actual host modules: Strapi `5.68.0`, top-level `semver` `7.8.6`. `npm ls @strapi/strapi semver --all` shows Strapi packages requiring `semver@7.8.6` deduped to the host root; `sharp` also resolves that root copy. No peer errors. |
+| Lockfile version changes | PASS | The root lock now changes only 25 `@strapi/*` package records to Strapi `5.68.0` / Design System `2.7.0` and six nested Strapi `semver` records from `7.7.4` to exact `7.8.6`. The host changes the same 25 Strapi records, raises root `semver` `7.7.4` → `7.8.6` as required by the Strapi graph, and removes `sharp/node_modules/semver` because npm deduplicates its `7.8.6` requirement to the host root. The prior 24 root and 23 host unrelated compatible transitive refreshes were restored to baseline versions; no other resolved version changes remain. |
+| Manifest and lock JSON | PASS | Parsed root and host manifests and lockfiles using Node JSON parser; both `npm ci` runs accepted their lockfiles. |
+| `git diff --check` | PASS | Exit 0. |
+| `npm run test:unit` | PASS | After the fixture/mock correction, 170 tests passed, 0 failed. The suite compiles unit TypeScript and uses Node's built-in test runner; no live service/database/container/runtime setup was involved. |
+| `npm run typecheck` | PASS | Under the pinned toolchain with target root dependencies installed, `tsc --noEmit` exited 0. |
+| Owner clean install, upgrade, acceptance and cleanup | PENDING | Not run by Codex; requires Architect static approval and Owner authorization under the approved gates. |
+
+### Candidate identity and delivery status
+
+The corrective checks were run with the pinned toolchain on the working tree based on delivered base SHA `49efa5232eff5a81d3b4193d93b0bba4a48c9565`, after installing the target root and host dependency graphs. The nine reproduced failures were incomplete unit fixtures/mocks: three catalog-integrity cases omitted valid slugs and/or the slug reservation query mock; the Brand mode case lacked the `db.query().findOne()` mock; the Brand/collection public-read cases lacked published Collection slugs. Fixtures now represent existing slug contracts and reservation boundaries. All assertion expressions remain; the collection-list deep equality expected object was updated to include the required public `slug` field, preserving exact DTO comparison. No production code, SPEC, PLAN, runtime environment, ABS or VPB was changed. The 170-test suite and typecheck pass; T004–T008 are complete. No runtime, integration, E2E, database, Docker, Strapi-host, ABS, or VPB work was performed. T015 delivery and final SHA recording remain to be completed. Dynamic migration activity, preservation delta, environment identity, and fixture cleanup remain pending Owner validation.

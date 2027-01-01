@@ -7,22 +7,22 @@ import catalogController from '../../server/src/controllers/catalog';
 
 test('published collection list includes empty duplicate-name entries and sorts by stable identity', async () => {
   const rows = [
-    { documentId: 'c-b', name: 'Same', publishedAt: 'now' },
+    { documentId: 'c-b', name: 'Same', slug: 'same-b', publishedAt: 'now' },
     { documentId: 'draft', name: 'Hidden', publishedAt: null },
-    { documentId: 'c-a', name: 'Same', publishedAt: 'now' },
+    { documentId: 'c-a', name: 'Same', slug: 'same-a', publishedAt: 'now' },
   ];
   const trx = { raw: async (sql: string) => sql.startsWith('SHOW') ? { rows: [{ transaction_isolation: 'read committed' }] } : undefined };
   const strapi: any = { db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }), savepoint: async (cb: any) => cb() },
     documents: (uid: string) => ({ findMany: async () => { assert.equal(uid, UIDS.collection); return rows; } }),
     contentTypes: { [UIDS.collection]: UIDS.collection }, contentAPI: { sanitize: { output: async (row: any) => row } } };
   const page = await readPublicCatalog(strapi, 'collections', { limit: 1, offset: 0 });
-  assert.deepEqual(page.data, [{ documentId: 'c-a', name: 'Same' }]);
+  assert.deepEqual(page.data, [{ documentId: 'c-a', name: 'Same', slug: 'same-a' }]);
   assert.equal(page.meta.hasMore, true);
 });
 
 test('public collection detail uses published snapshot membership, publication gate, and Product DTO allowlist', async () => {
   const category = { ...apparelCategory, id: 1, publishedAt: 'now' };
-  const collection = { id: 2, documentId: 'collection-a', name: 'Seasonal', publishedAt: 'now' };
+  const collection = { id: 2, documentId: 'collection-a', name: 'Seasonal', slug: 'seasonal', publishedAt: 'now' };
   const product: any = { ...apparelProduct, id: 3, publishedAt: 'now', category,
     collectionMembershipIds: ['collection-a', 'secret-id'], variants: undefined };
   const variant = { ...apparelVariant, id: 4, publishedAt: 'now', product };
@@ -58,7 +58,7 @@ test('public collection detail uses published snapshot membership, publication g
 
 test('collection reader filters by published membership before pagination and sorts by stable product identity', async () => {
   const category = { ...apparelCategory, id: 1, publishedAt: 'now' };
-  const collection = { id: 2, documentId: 'collection-a', name: 'Seasonal', publishedAt: 'now' };
+  const collection = { id: 2, documentId: 'collection-a', name: 'Seasonal', slug: 'seasonal', publishedAt: 'now' };
   const products = ['product-c', 'product-a', 'product-b'].map((documentId, index) => ({ ...apparelProduct, id: 10 + index,
     documentId, publishedAt: 'now', category, collectionMembershipIds: documentId === 'product-b' ? ['other'] : ['collection-a'] }));
   const variants = products.map((product, index) => ({ ...apparelVariant, id: 30 + index, documentId: `variant-${index}`, publishedAt: 'now', product }));
@@ -78,7 +78,7 @@ test('collection reader filters by published membership before pagination and so
 
 test('collection detail pages eligible memberships after scanning beyond one native Product page', async () => {
   const category = { ...apparelCategory, id: 1, publishedAt: 'now' };
-  const collection = { id: 2, documentId: 'collection-a', name: 'Seasonal', publishedAt: 'now' };
+  const collection = { id: 2, documentId: 'collection-a', name: 'Seasonal', slug: 'seasonal', publishedAt: 'now' };
   const products = Array.from({ length: 205 }, (_, index) => ({ ...apparelProduct, id: 100 + index,
     documentId: `product-${String(index).padStart(3, '0')}`, publishedAt: 'now', category,
     collectionMembershipIds: ['collection-a'], variants: undefined }));

@@ -98,6 +98,7 @@ function productLifecycleState(branded: boolean, published: boolean) {
   const strapi: any = {
     dirs: { app: { root: process.cwd() } }, documents,
     db: { inTransaction: () => false, transaction: async (cb: any) => cb({ trx }),
+      query: () => ({ findOne: async () => null }),
       savepoint: async (cb: any) => {
         const before = rows[UIDS.product].slice();
         try { return await cb(); } catch (error) { rows[UIDS.product] = before; throw error; }
