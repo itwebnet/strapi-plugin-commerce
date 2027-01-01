@@ -70,7 +70,7 @@ description: "Task list for Strapi 5.68.0 compatibility"
 ### Cross-cutting evidence and review
 
 - [x] T014 [US3] Record each inspected artifact, executed unit/source check, tested source-tree identity, and pending Owner check (including environment/config identity, framework migration activity, preservation delta and cleanup evidence to be recorded during VALIDATE) in `specs/011-strapi-5-68-compatibility/quickstart.md`; label status only from actual returned evidence. Trace: FR-009–FR-011; SC-001–SC-006.
-- [ ] T015 [US3] Review the complete IMPLEMENT diff against approved SPEC/PLAN/TASKS, instructions and standards; verify that unit/source results match the delivered tree, commit/push and report the full local and remote SHA, pending checks and blockers. Stop for Architect static review and Owner approval before dynamic execution. Trace: FR-001–FR-013; SC-001–SC-006.
+- [x] T015 [US3] Review the complete IMPLEMENT diff against approved SPEC/PLAN/TASKS, instructions and standards; verify that unit/source results match the delivered tree, commit/push and report the full local and remote SHA, pending checks and blockers. Stop for Architect static review and Owner approval before dynamic execution. Trace: FR-001–FR-013; SC-001–SC-006.
 
 **Checkpoint**: T001–T015 are IMPLEMENT tasks only after TASKS approval. Stop after delivery for independent Architect static review and Owner authorization of VALIDATE.
 
