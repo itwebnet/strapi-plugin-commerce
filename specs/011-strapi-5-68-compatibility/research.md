@@ -53,7 +53,17 @@ Commerce has existing production contracts for catalog CRUD, document IDs, draft
 | Commerce migration history | Feature 009 `catalog-slug-backfill-v1` and Feature 010 Product-specific marker | No marker version change required | Preserve existing marker values exactly; do not replay, rename, or create a marker |
 | Media storage | Strapi Upload rows and provider-backed bytes, related by content relations | UI/API behavior changes are not a media data migration | No file migration; compare file identities, associations and bytes using existing validation procedures |
 
-“No new migration” is a scoped planning conclusion from inspected changes and unchanged Commerce schema/data semantics. It is not approval to ignore a framework migration emitted at runtime. The 5.67.0 source state is the only supported upgrade source in this feature; unknown or mixed-version state is not silently accepted.
+“No new migration” is a scoped planning conclusion from inspected changes and unchanged Commerce schema/data semantics. It is not approval to ignore a framework migration emitted at runtime. The 5.67.0 source state is the only supported upgrade source in this feature; unknown or mixed-version state is not silently accepted. Owner validation of an existing Commerce database upgrade from 5.67.0 is deferred. Its preservation and failure-path requirements remain in force but have no runtime evidence and must not be reported as passed.
+
+## Runtime validation placement and transfer boundary
+
+Owner decided not to create a separate Commerce runtime stand. The target Strapi 5.68.0 installation/startup check and applicable Commerce functionality checks belong in the existing ABS F005 implementation flow. This uses the shared target host and exercises Commerce in its intended integration context; it avoids duplicating equivalent acceptance checks in another environment. The existing Feature 001–010 contracts remain the source for applicable behavior. Record which ABS F005 evidence covers which Commerce contract and leave uncovered behavior pending rather than infer compatibility.
+
+The Owner may transfer the approved Commerce artifact to ABS F005 DEV/VALIDATE only after Architect static review of the exact F011 source revision and successful mandatory unit/source gates for that revision. Transfer uses the existing ABS/Feature 007 approved-SHA package synchronization procedure. Before each transfer, verify the artifact's Commerce source SHA, target ABS environment/configuration, and ordinary dependency/peer resolution. Stop on mismatch or uncertain provenance. Runtime execution and environment operations remain Owner responsibilities. ABS VALIDATE follows ABS's own stage gates; evidence records both the Commerce and ABS source SHAs and environment identity.
+
+## IMPLEMENT evidence identity
+
+The recorded 170/170 unit PASS and typecheck PASS are carried on verified IMPLEMENT SHA `b58fa0be2885fde6f67083b9ee697028c32c46a4`. The test execution itself occurred on `b9ee2a5a262e84583b92e0757a8a7ef6b8768653`; comparison through `b58fa0be2885fde6f67083b9ee697028c32c46a4` shows only documentation changes in `quickstart.md` and `tasks.md`, with no source, test, manifest, or lockfile changes. Thus the checked inputs are unchanged for these unit/static results. Do not describe the commands as rerun on b58fa0; the evidence is associated with that verified implementation tree by unchanged relevant inputs. Re-run affected gates if any source, test, manifest, lockfile, toolchain, or relevant configuration input changes.
 
 ## Toolchain availability
 
@@ -73,8 +83,8 @@ The shell defaults are Node `24.19.0` and npm `12.2.0`, outside the project pin.
 
 **Alternatives considered**: speculative code adaptation or a new migration layer; rejected because no demonstrated defect or schema/data transformation requires them. If compatibility evidence demonstrates one, stop and seek approval before broadening.
 
-### Decision: Reuse the isolated Feature 007 environments and existing contract evidence
+### Decision: Reuse ABS F005 runtime validation and existing contract evidence
 
-**Rationale**: The project already provides separate DEV and VALIDATE configurations and Owner-operated acceptance instructions. Reuse avoids parallel environment mechanisms and unrelated historical test expansion.
+**Rationale**: Owner selected the ABS F005 implementation flow as the shared Strapi 5.68.0 runtime context. Reusing its existing DEV/VALIDATE process avoids a duplicate Commerce runtime stand. Feature 007's approved-SHA synchronization and environment-safety procedures govern package transfer as applicable.
 
-**Alternatives considered**: new Compose project/configuration, reset of persistent environments, or rerun of every historic scenario; rejected because the existing workflow is sufficient and those actions add risk without evidence.
+**Alternatives considered**: a separate Commerce runtime stand or duplicated acceptance suite; rejected by Owner. Existing-Commerce-database upgrade validation is deferred, not treated as covered by the ABS F005 clean-state integration checks.

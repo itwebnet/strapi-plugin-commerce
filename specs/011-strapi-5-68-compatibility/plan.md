@@ -4,7 +4,7 @@
 
 ## Summary
 
-Update the plugin and its validation host from Strapi 5.67.0 to 5.68.0 through ordinary npm dependency resolution. The expected bounded dependency surface is the root plugin `@strapi/strapi` pin (development and peer dependency), the root `@strapi/design-system` pin (5.68 admin moves to 2.7.0), and the host `@strapi/strapi` pin, with their corresponding two lockfiles. Do not change Node/npm pins, unrelated dependency versions, build configuration, environment configuration, or application code unless a concrete incompatibility is reproduced and Architect/Owner approval authorizes that scope. No Commerce data migration is indicated by the release-diff review; Strapi remains the sole owner of its schema synchronization. Owner-run upgrade validation must still prove that 5.67.0 state survives the framework update.
+Update the plugin and validation-host dependency graphs from Strapi 5.67.0 to 5.68.0 through ordinary npm dependency resolution. The bounded dependency surface is the root plugin `@strapi/strapi` pin (development and peer dependency), root `@strapi/design-system` pin, and validation-host `@strapi/strapi` pin, with their corresponding lockfiles. Do not change Node/npm pins, unrelated dependency versions, build configuration, environment configuration, or application code unless a concrete incompatibility is reproduced and Architect/Owner approval authorizes that scope. No Commerce data migration is indicated by the release-diff review; Strapi remains the sole owner of its schema synchronization. Runtime installation/startup and applicable functionality checks are performed in the existing ABS F005 development and validation flow after the F011 static and unit/source gates. No separate Commerce runtime stand is created. Existing-Commerce-database upgrade validation is deferred.
 
 ## Technical Context
 
@@ -14,11 +14,11 @@ Update the plugin and its validation host from Strapi 5.67.0 to 5.68.0 through o
 
 **Storage**: PostgreSQL; Strapi-managed content tables plus Commerce's Strapi-registered slug reservation model and Core Store migration markers
 
-**Testing**: Existing isolated unit suite (121 tests at the Feature 007 baseline), typecheck/source checks, ordinary npm dependency resolution, then Owner-run clean-install and 5.67→5.68 runtime/data acceptance checks
+**Testing**: Ordinary npm dependency resolution, isolated unit suite (170/170 PASS), and typecheck PASS are already recorded for the verified IMPLEMENT SHA. After Architect static approval, the Owner transfers the approved Commerce artifact to ABS F005 DEV/VALIDATE and evaluates applicable installation/startup and functionality there. Existing-Commerce-database upgrade and preservation checks are deferred.
 
-**Target Platform**: Supported Strapi host, initially PostgreSQL per Constitution; isolated project DEV/VALIDATE Compose environments
+**Target Platform**: The Strapi 5.68.0 host used by ABS F005, with its existing DEV/VALIDATE environments and Owner-controlled guarded package synchronization. Commerce does not receive a separate runtime environment. PostgreSQL remains the initial validation platform per Constitution.
 
-**Project Type**: Strapi plugin with an isolated validation host
+**Project Type**: Strapi plugin with a validation-host package graph; runtime validation is in ABS F005, not a separate Commerce host
 
 **Performance Goals**: No new performance target; preserve existing documented behavior
 
@@ -28,7 +28,7 @@ Update the plugin and its validation host from Strapi 5.67.0 to 5.68.0 through o
 
 ### Toolchain decision
 
-The requested Node pin `22.23.4` is present at `/home/red/.nvm/versions/node/v22.23.4/bin/node`; invoking that binary reports `v22.23.4`. Its bundled npm CLI reports `10.9.9`, matching `services/strapi-host/package.json` and the Feature 007 operations guide. The shell's active Node/npm are `24.19.0`/`12.2.0`; they were not activated or changed. PLAN can proceed, but every later toolchain-dependent command must explicitly activate and verify the project pin using the documented NVM workflow. No dependency installation was run in PLAN.
+The requested Node pin is `22.23.4` and npm pin is `10.9.9`, matching the host manifest and Feature 007 operations guide. No toolchain-dependent command or dependency installation was run during this corrective PLAN. Any future toolchain-dependent operation must explicitly activate and verify the project pins using the documented NVM workflow.
 
 ## Constitution Check
 
@@ -62,11 +62,15 @@ See [data-model.md](./data-model.md), [contracts/compatibility.md](./contracts/c
 
 ## Migration and operating decision
 
-No Strapi 5.68.0 migration entry or change to Commerce schema/data migration code was found in the reviewed v5.67.0→v5.68.0 source comparison. No Commerce content type, field, relation, stored meaning, seed/reference state, or Commerce marker change is proposed. Feature 009/010 slug migration behavior, reservation table, and version markers remain untouched. This supports **no new Commerce migration** for the planned version bump; it does not assert that Strapi's own startup schema synchronization is a byte-for-byte no-op. Strapi remains sole owner of framework schema sync. During Owner-run upgrade validation, record source state and prove preservation of records, IDs, values, relations, media and bytes, publication states, admin permissions/settings, Commerce reservation rows, and existing markers. Any unexpected framework migration or unsupported source state is a stop condition; do not retry blindly or introduce an unplanned migration.
+No Strapi 5.68.0 migration entry or change to Commerce schema/data migration code was found in the reviewed v5.67.0→v5.68.0 source comparison. No Commerce content type, field, relation, stored meaning, seed/reference state, or Commerce marker change is proposed. Feature 009/010 slug migration behavior, reservation table, and version markers remain untouched. This supports **no new Commerce migration** for the planned version bump; it does not assert that Strapi's own startup schema synchronization is a byte-for-byte no-op. Strapi remains sole owner of framework schema sync. The data-preservation requirements remain binding. Validation of upgrading an existing Commerce database from Strapi 5.67.0 is deferred and is not part of ABS F005 clean-state installation or functionality checks. Until separately authorized and evidenced, preservation across that upgrade and its migration/failure behavior remain unverified. If it is later authorized, record source state and prove preservation of records, IDs, values, relations, media and bytes, publication states, admin permissions/settings, Commerce reservation rows, and existing markers. Any unexpected framework migration or unsupported source state is a stop condition; do not retry blindly or introduce an unplanned migration.
 
-## Validation ownership and order
+## Validation ownership, transfer conditions, and order
 
-The sequence and guarded scenarios are in [quickstart.md](./quickstart.md). At minimum: ordinary npm resolution under pinned toolchain; required isolated unit and type/source checks for the exact implementation SHA; then Owner-run clean 5.68.0 install and existing 5.67.0 upgrade/data preservation on isolated environments; targeted admin relation authorization, public API contract, slug lifecycle, media and failure-path acceptance. Reuse unchanged Feature 001–010 contract artifacts and Feature 007 environment procedure; rerun the Feature 007 baseline unit suite because dependency changes invalidate revision-bound evidence. Do not rerun broad historical checks that do not exercise changed Strapi/package surfaces without a demonstrated reason.
+The sequence and guarded evidence procedure are in [quickstart.md](./quickstart.md). The existing IMPLEMENT evidence is 170/170 isolated unit tests PASS and typecheck PASS, bound to verified implementation SHA `b58fa0be2885fde6f67083b9ee697028c32c46a4`. These checks are not repeated while their source and dependency inputs remain unchanged. After Architect static approval of that exact revision and confirmation that mandatory unit/source gates pass for it, the Owner may transfer the approved Commerce artifact to ABS F005 using the ABS/Feature 007 approved-SHA synchronization procedure. The transfer must identify the exact Commerce SHA and artifact, preserve ordinary peer resolution, and target the Owner-confirmed ABS F005 DEV environment; stop if provenance, environment identity, dependencies, or the approved SHA cannot be verified. In ABS F005 DEV, the Owner evaluates installation/startup and applicable Commerce functionality while developing ABS, reusing existing Feature 001–010 acceptance artifacts and avoiding duplicate equivalent checks. ABS VALIDATE use follows ABS's own development, review, and acceptance gates; package synchronization there is Owner-run through the approved-SHA procedure and uses the same F011 revision or an explicitly reviewed later revision. Capture the Commerce SHA, ABS SHA, dependency/environment identity, check outcomes, and references to reused evidence. Existing-Commerce-database upgrade and data-preservation checks remain deferred; no separate Commerce runtime stand is permitted. Do not claim full runtime or upgrade compatibility while required evidence remains pending. Do not rerun broad historical checks that do not exercise changed Strapi/package surfaces without a demonstrated reason.
+
+## Downstream TASKS alignment gate
+
+The current approved `tasks.md` still contains the prior standalone clean-install and 5.67.0 existing-database upgrade tasks. It was explicitly outside this corrective PLAN scope and is unchanged. Before entering any later TASKS/VALIDATE work, the approved task set must be reconciled with this plan and the current SPEC: ABS F005 placement, no separate Commerce runtime stand, no duplicated applicable evidence, deferred existing-database upgrade, and pending status for unrun checks. Until that separate task-stage review is complete, the stale task wording must not authorize those superseded scenarios.
 
 ## Project Structure
 
