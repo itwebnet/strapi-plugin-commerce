@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: SPECIFY — Architect PASS / Owner APPROVED (`0f77ba03a5ca7998ccb1bcc60834332995a83de2`); CLARIFY — Architect PASS / Owner APPROVED (`5598cd9c22a90a809fa22dbbc5f662c28d0e5a8a`); PLAN — Architect PASS / Owner APPROVED (`7bd0c3b96cb1efcb863356edd2d1c3cb29161595`). IMPLEMENT was delivered at `b9ee2a5a262e84583b92e0757a8a7ef6b8768653`; unit/static evidence is recorded in `quickstart.md`. Architect review and Owner runtime validation remain pending.
+**Status**: SPECIFY — Architect PASS / Owner APPROVED (`0f77ba03a5ca7998ccb1bcc60834332995a83de2`); CLARIFY — Architect PASS / Owner APPROVED (`5598cd9c22a90a809fa22dbbc5f662c28d0e5a8a`); PLAN — Architect PASS / Owner APPROVED (`7bd0c3b96cb1efcb863356edd2d1c3cb29161595`). IMPLEMENT was delivered at `b58fa0be2885fde6f67083b9ee697028c32c46a4`; unit/static evidence is recorded in `quickstart.md`. Architect review and Owner runtime validation remain pending.
 
 **Input**: Owner decision and request: use Strapi 5.68.0 as the shared target for ABS, Commerce, and VPB; make Commerce compatible from Strapi 5.67.0 while preserving established Commerce contracts and operational data. Runtime installation/startup and applicable functionality checks will be performed during ABS F005 implementation without a separate Commerce runtime stand or duplicated checks. Validation of upgrading an existing Commerce database is deferred. SPECIFY must not change dependencies or application code, bypass peer dependencies, modify ABS or VPB, or run runtime/integration checks.
 
